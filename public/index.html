@@ -55,9 +55,14 @@
           <p class="pop-terms kochi-terms">
             18+ Safe Kochi Community &bull; Pay per minute starting at ₹5/min via UPI.
           </p>
-          <button type="button" id="openJoinHeroBtn" class="pop-black-btn">
-            JOIN KOCHICONNECT &hearts;
-          </button>
+          <div class="hero-cta-row">
+            <button type="button" id="openJoinHeroBtn" class="pop-black-btn">
+              JOIN KOCHICONNECT &hearts;
+            </button>
+            <button type="button" id="openStrangerHeroBtn" class="pop-white-btn">
+              STRANGER TEXT CHAT (FREE)
+            </button>
+          </div>
           <div class="pop-get-app">
             <span>GET THE APP</span>
             <small>Works on Android, iPhone &amp; Desktop</small>
@@ -354,6 +359,10 @@
           <span class="count-pill" id="hostCount">0 online</span>
         </div>
         <div id="hostsList" class="hosts-list"></div>
+
+        <button type="button" id="openStrangerAppBtn" class="btn glass-btn full-btn mt-16">
+          Try Free Anonymous Stranger Chat
+        </button>
       </div>
 
       <div id="tabWallet" class="tab-pane hidden">
@@ -466,6 +475,31 @@
       </form>
     </div>
   </section>
+
+  <!-- Anonymous Stranger-to-Stranger Chat Box Modal -->
+  <div id="strangerModal" class="modal-backdrop hidden">
+    <div class="pop-modal stranger-box">
+      <div class="pop-modal-head">
+        <div>
+          <h3>Stranger Chat</h3>
+          <span id="strangerStatus" class="stranger-status">Searching for a stranger...</span>
+        </div>
+        <button type="button" id="closeStrangerModal" class="close-x">&times;</button>
+      </div>
+      <div class="stranger-notice">
+        100% Anonymous &bull; Neither of you knows if the other is a boy or a girl.
+      </div>
+      <div id="strangerMessages" class="stranger-messages"></div>
+      <form id="strangerForm" class="stranger-form">
+        <input id="strangerInput" type="text" placeholder="Say hi to a random stranger..." autocomplete="off" disabled />
+        <button type="submit" id="strangerSendBtn" class="pop-black-btn stranger-send" disabled>Send</button>
+      </form>
+      <div class="stranger-actions">
+        <button type="button" id="nextStrangerBtn" class="pop-outline-btn" style="flex:1;">Next Stranger &rarr;</button>
+        <button type="button" id="stopStrangerBtn" class="btn danger-btn">Leave</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Legal / Policy Modal -->
   <div id="legalModal" class="modal-backdrop hidden">

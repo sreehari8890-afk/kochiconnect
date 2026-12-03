@@ -152,6 +152,83 @@ document.getElementById("reportForm")?.addEventListener("submit", (e) => {
   reportModal.classList.add("hidden");
 });
 socket.on("safety:reported", ({ message }) => showToast(message));
+
+// Anonymous Stranger-to-Stranger Chat Box
+const strangerModal = document.getElementById("strangerModal");
+const strangerStatus = document.getElementById("strangerStatus");
+const strangerMessages = document.getElementById("strangerMessages");
+const strangerInput = document.getElementById("strangerInput");
+const strangerSendBtn = document.getElementById("strangerSendBtn");
+
+function addStrangerSystem(text) {
+  const div = document.createElement("div");
+  div.className = "s-sys";
+  div.textContent = text;
+  strangerMessages.appendChild(div);
+  strangerMessages.scrollTop = strangerMessages.scrollHeight;
+}
+
+function openStrangerChat() {
+  strangerMessages.innerHTML = "";
+  strangerInput.disabled = true;
+  strangerSendBtn.disabled = true;
+  strangerModal.classList.remove("hidden");
+  socket.emit("stranger:find");
+}
+
+function closeStrangerChat() {
+  socket.emit("stranger:stop");
+  strangerModal.classList.add("hidden");
+}
+
+document.getElementById("openStrangerHeroBtn")?.addEventListener("click", openStrangerChat);
+document.getElementById("openStrangerAppBtn")?.addEventListener("click", openStrangerChat);
+document.getElementById("closeStrangerModal")?.addEventListener("click", closeStrangerChat);
+document.getElementById("stopStrangerBtn")?.addEventListener("click", closeStrangerChat);
+document.getElementById("nextStrangerBtn")?.addEventListener("click", () => {
+  strangerMessages.innerHTML = "";
+  strangerInput.disabled = true;
+  strangerSendBtn.disabled = true;
+  socket.emit("stranger:find");
+});
+
+socket.on("stranger:waiting", () => {
+  strangerStatus.textContent = "Searching for a random stranger...";
+  addStrangerSystem("Waiting for someone in Kochi to join...");
+});
+
+socket.on("stranger:matched", () => {
+  strangerMessages.innerHTML = "";
+  strangerStatus.textContent = "Connected to a Stranger";
+  strangerInput.disabled = false;
+  strangerSendBtn.disabled = false;
+  strangerInput.focus();
+  addStrangerSystem("You are now chatting with a random Stranger. Say hi!");
+});
+
+socket.on("stranger:left", () => {
+  strangerStatus.textContent = "Stranger disconnected";
+  strangerInput.disabled = true;
+  strangerSendBtn.disabled = true;
+  addStrangerSystem("Stranger has left. Tap 'Next Stranger' to match again!");
+});
+
+document.getElementById("strangerForm")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = strangerInput.value.trim();
+  if (!text) return;
+  socket.emit("stranger:msg", { text });
+  strangerInput.value = "";
+});
+
+socket.on("stranger:msg", ({ self, text, timestamp }) => {
+  const div = document.createElement("div");
+  div.className = `s-msg ${self ? "self" : ""}`;
+  div.innerHTML = `<div class="msg-meta">${self ? "You" : "Stranger"} &bull; ${timestamp}</div><div></div>`;
+  div.querySelector("div:last-child").textContent = text;
+  strangerMessages.appendChild(div);
+  strangerMessages.scrollTop = strangerMessages.scrollHeight;
+});
 const rateField = document.getElementById("rateField");
 const hostsList = document.getElementById("hostsList");
 const hostCount = document.getElementById("hostCount");
