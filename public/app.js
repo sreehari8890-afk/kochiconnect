@@ -55,21 +55,49 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
-// Background Vibe Music Player (auto-pauses on live calls)
+// Background Vibe Music Player (auto-plays on open / first touch, auto-pauses on live calls)
 const bgMusic = document.getElementById("bgMusic");
 const musicToggleBtn = document.getElementById("musicToggleBtn");
+let userPausedMusic = false;
+
+async function startBgMusic() {
+  if (!bgMusic || !musicToggleBtn || userPausedMusic || activeCall) return false;
+  try {
+    await bgMusic.play();
+    musicToggleBtn.textContent = "🎵 Playing";
+    musicToggleBtn.classList.add("playing");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 if (bgMusic && musicToggleBtn) {
   bgMusic.volume = 0.35;
-  musicToggleBtn.addEventListener("click", async () => {
+
+  // 1. Try playing immediately when page opens
+  startBgMusic().then((started) => {
+    if (!started) {
+      // 2. If browser blocks autoplay, start automatically on first tap/click anywhere on the page
+      const unlockAudio = async () => {
+        if (await startBgMusic()) {
+          document.removeEventListener("pointerdown", unlockAudio);
+          document.removeEventListener("keydown", unlockAudio);
+        }
+      };
+      document.addEventListener("pointerdown", unlockAudio, { passive: true });
+      document.addEventListener("keydown", unlockAudio, { passive: true });
+    }
+  });
+
+  musicToggleBtn.addEventListener("click", async (e) => {
+    e.stopPropagation();
     if (bgMusic.paused) {
-      try {
-        await bgMusic.play();
-        musicToggleBtn.textContent = "🎵 Playing";
-        musicToggleBtn.classList.add("playing");
-      } catch {
-        showToast("Tap again to play music.");
-      }
+      userPausedMusic = false;
+      const ok = await startBgMusic();
+      if (!ok) showToast("Tap again to play music.");
     } else {
+      userPausedMusic = true;
       bgMusic.pause();
       musicToggleBtn.textContent = "🎵 Vibe Music";
       musicToggleBtn.classList.remove("playing");
