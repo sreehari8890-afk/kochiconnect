@@ -1,0 +1,13 @@
+{
+  "name": "voice-connect-mvp",
+  "version": "0.1.0",
+  "description": "Paid 1-on-1 audio & chat host-calling MVP (India/INR)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
