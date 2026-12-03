@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KochiConnect — Admin Dashboard</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <style>
+    :root { --bg: #090714; --card: #141028; --border: rgba(168,85,247,0.28); --text: #f8fafc; --muted: #a1a1aa; --pink: #ec4899; --green: #10b981; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px 16px 60px; }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat-num { font-size: 1.8rem; font-weight: 800; margin-top: 6px; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    input, select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #090714; color: #fff; }
+    .btn { padding: 10px 16px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; color: #fff; background: linear-gradient(135deg, #a855f7, #ec4899); }
+    .btn-green { background: var(--green); padding: 7px 12px; font-size: 0.8rem; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .hidden { display: none !important; }
+    a { color: #f5d0fe; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <h2>KochiConnect &hearts; Admin</h2>
+      <a href="/">&larr; Back to Website</a>
+    </div>
+
+    <div id="loginBox" class="card" style="max-width:380px;">
+      <h3>Admin Sign In</h3>
+      <p class="muted">Default demo PIN is <strong>1234</strong></p>
+      <form id="adminLoginForm" style="display:flex;gap:10px;margin-top:12px;">
+        <input id="pinInput" type="password" placeholder="Enter PIN" required style="flex:1;" />
+        <button type="submit" class="btn">Unlock</button>
+      </form>
+      <p id="loginErr" class="muted" style="color:#f87171;margin-top:8px;"></p>
+    </div>
+
+    <div id="dashBox" class="hidden">
+      <div class="grid-3">
+        <div class="card">
+          <div class="muted">Total Caller Revenue</div>
+          <div class="stat-num" id="totalRev">₹0.00</div>
+        </div>
+        <div class="card">
+          <div class="muted">Your Platform Profit (60%)</div>
+          <div class="stat-num" style="color:#6ee7b7;" id="platformProfit">₹0.00</div>
+        </div>
+        <div class="card">
+          <div class="muted">Total Host Share (40%)</div>
+          <div class="stat-num" style="color:#f9a8d4;" id="hostShare">₹0.00</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Add New Friend / Host</h3>
+        <p class="muted">Create a private Host Invite Code so only your approved friends can enter as Hosts.</p>
+        <form id="addHostForm" class="form-row">
+          <input id="newCode" type="text" placeholder="Invite Code (e.g. KOCHI-PRIYA)" required />
+          <input id="newName" type="text" placeholder="Stage Name (e.g. Priya)" required />
+          <select id="newGender">
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+          </select>
+          <input id="newRate" type="number" min="5" max="100" value="10" placeholder="₹/min" />
+          <button type="submit" class="btn">Create Host</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Hosts &amp; Payouts</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Stage Name</th>
+              <th>Invite Code</th>
+              <th>Rate</th>
+              <th>Private UPI ID</th>
+              <th>Unpaid (₹)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="hostsTable"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Safety Reports</h3>
+        <table>
+          <thead>
+            <tr><th>Reporter</th><th>Reported</th><th>Reason</th><th>Time</th></tr>
+          </thead>
+          <tbody id="reportsTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let adminPin = "";
+
+    async function loadOverview() {
+      const res = await fetch("/api/admin/overview", { headers: { "x-admin-pin": adminPin } });
+      if (!res.ok) return false;
+      const data = await res.json();
+      document.getElementById("loginBox").classList.add("hidden");
+      document.getElementById("dashBox").classList.remove("hidden");
+
+      document.getElementById("totalRev").textContent = `₹${data.totalRevenue.toFixed(2)}`;
+      document.getElementById("platformProfit").textContent = `₹${data.platformProfit.toFixed(2)}`;
+      document.getElementById("hostShare").textContent = `₹${data.totalHostShare.toFixed(2)}`;
+
+      const tbody = document.getElementById("hostsTable");
+      tbody.innerHTML = "";
+      data.hosts.forEach((h) => {
+        const unpaid = Math.max(0, h.totalEarned - h.totalPaid);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${h.displayName}</strong></td>
+          <td><code>${h.code}</code></td>
+          <td>₹${h.ratePerMin}/min</td>
+          <td>${h.upiId || "<span class='muted'>Not added yet</span>"}</td>
+          <td><strong>₹${unpaid.toFixed(2)}</strong></td>
+          <td>${unpaid > 0 ? `<button class="btn btn-green" onclick="markPaid('${h.code}')">Mark Paid</button>` : "<span class='muted'>Settled</span>"}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const rbody = document.getElementById("reportsTable");
+      rbody.innerHTML = data.reports.length
+        ? data.reports.map((r) => `<tr><td>${r.reporterName}</td><td>${r.reportedName}</td><td>${r.reason}</td><td class="muted">${new Date(r.createdAt).toLocaleString()}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="muted">No safety reports yet.</td></tr>`;
+      return true;
+    }
+
+    async function markPaid(code) {
+      await fetch(`/api/admin/hosts/${encodeURIComponent(code)}/pay`, {
+        method: "POST",
+        headers: { "x-admin-pin": adminPin },
+      });
+      loadOverview();
+    }
+
+    document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      adminPin = document.getElementById("pinInput").value.trim();
+      const ok = await loadOverview();
+      if (!ok) document.getElementById("loginErr").textContent = "Wrong PIN. Try 1234.";
+    });
+
+    document.getElementById("addHostForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await fetch("/api/admin/hosts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pin": adminPin },
+        body: JSON.stringify({
+          code: document.getElementById("newCode").value,
+          displayName: document.getElementById("newName").value,
+          gender: document.getElementById("newGender").value,
+          ratePerMin: document.getElementById("newRate").value,
+        }),
+      });
+      e.target.reset();
+      loadOverview();
+    });
+  </script>
+</body>
+</html>

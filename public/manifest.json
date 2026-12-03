@@ -1,0 +1,17 @@
+{
+  "name": "KochiConnect — Live Audio & Chat",
+  "short_name": "KochiConnect",
+  "description": "1-on-1 paid audio calls and live chat with verified hosts in Kochi.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090714",
+  "theme_color": "#090714",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

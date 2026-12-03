@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="ckGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ec4899" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#0a0a0a" />
+  <path d="M64 108C64 108 16 78 16 44C16 27 29 16 44 16C54 16 61 21 64 28C67 21 74 16 84 16C99 16 112 27 112 44C112 78 64 108 64 108Z" fill="url(#ckGrad)" stroke="#ffffff" stroke-width="4" />
+  <text x="64" y="67" text-anchor="middle" font-family="Georgia, serif" font-weight="900" font-size="34" fill="#ffffff" letter-spacing="-1">KC</text>
+</svg>
