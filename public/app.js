@@ -259,6 +259,13 @@ document.getElementById("openStrangerHeroBtn")?.addEventListener("click", openSt
 document.getElementById("openStrangerAppBtn")?.addEventListener("click", openStrangerChat);
 document.getElementById("closeStrangerModal")?.addEventListener("click", closeStrangerChat);
 document.getElementById("stopStrangerBtn")?.addEventListener("click", closeStrangerChat);
+document.getElementById("aiBuddyBtn")?.addEventListener("click", () => {
+  strangerMessages.innerHTML = "";
+  strangerInput.disabled = true;
+  strangerSendBtn.disabled = true;
+  socket.emit("stranger:ai_start");
+});
+
 document.getElementById("nextStrangerBtn")?.addEventListener("click", () => {
   strangerMessages.innerHTML = "";
   strangerInput.disabled = true;
@@ -266,25 +273,38 @@ document.getElementById("nextStrangerBtn")?.addEventListener("click", () => {
   socket.emit("stranger:find");
 });
 
+let aiSuggestTimer = null;
+
 socket.on("stranger:waiting", () => {
   strangerStatus.textContent = "Searching for a random stranger...";
   addStrangerSystem("Waiting for someone in Kochi to join...");
+  clearTimeout(aiSuggestTimer);
+  aiSuggestTimer = setTimeout(() => {
+    if (strangerInput.disabled && !strangerModal.classList.contains("hidden")) {
+      addStrangerSystem("Quiet right now! Tap '🤖 AI Buddy (Bot)' below to chat instantly for free.");
+    }
+  }, 5000);
 });
 
-socket.on("stranger:matched", () => {
+socket.on("stranger:matched", (meta = {}) => {
+  clearTimeout(aiSuggestTimer);
   strangerMessages.innerHTML = "";
-  strangerStatus.textContent = "Connected to a Stranger";
+  strangerStatus.textContent = meta.isAiBuddy ? "Connected to Kochi AI Buddy (Bot)" : "Connected to a Stranger";
   strangerInput.disabled = false;
   strangerSendBtn.disabled = false;
   strangerInput.focus();
-  addStrangerSystem("You are now chatting with a random Stranger. Say hi!");
+  addStrangerSystem(
+    meta.isAiBuddy
+      ? "Chatting with Kochi AI Buddy (Automated Bot — Free). Tap 'Next Stranger' anytime to look for a real person!"
+      : "You are now chatting with a random Stranger. Say hi!"
+  );
 });
 
 socket.on("stranger:left", () => {
   strangerStatus.textContent = "Stranger disconnected";
   strangerInput.disabled = true;
   strangerSendBtn.disabled = true;
-  addStrangerSystem("Stranger has left. Tap 'Next Stranger' to match again!");
+  addStrangerSystem("Stranger has left. Tap 'Next Stranger' or '🤖 AI Buddy (Bot)'!");
 });
 
 document.getElementById("strangerForm")?.addEventListener("submit", (e) => {
@@ -295,10 +315,11 @@ document.getElementById("strangerForm")?.addEventListener("submit", (e) => {
   strangerInput.value = "";
 });
 
-socket.on("stranger:msg", ({ self, text, timestamp }) => {
+socket.on("stranger:msg", ({ self, isAiBuddy, text, timestamp }) => {
   const div = document.createElement("div");
   div.className = `s-msg ${self ? "self" : ""}`;
-  div.innerHTML = `<div class="msg-meta">${self ? "You" : "Stranger"} &bull; ${timestamp}</div><div></div>`;
+  const senderLabel = self ? "You" : isAiBuddy ? "AI Buddy (Bot)" : "Stranger";
+  div.innerHTML = `<div class="msg-meta">${senderLabel} &bull; ${timestamp}</div><div></div>`;
   div.querySelector("div:last-child").textContent = text;
   strangerMessages.appendChild(div);
   strangerMessages.scrollTop = strangerMessages.scrollHeight;
