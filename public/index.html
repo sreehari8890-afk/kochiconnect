@@ -299,6 +299,20 @@
       <form id="setupForm" class="stack">
         <div id="callerFields" class="stack">
           <label class="field">
+            <span>Mobile Number (+91) — Protects Your Wallet</span>
+            <div style="display:flex;gap:8px;">
+              <input id="phoneInput" type="tel" placeholder="10-digit mobile number" maxlength="12" required style="flex:1;" />
+              <button type="button" id="sendOtpBtn" class="pop-outline-btn" style="white-space:nowrap;padding:8px 12px;">Send OTP</button>
+            </div>
+          </label>
+          <div id="otpBox" class="stack hidden">
+            <label class="field">
+              <span>Enter 6-Digit OTP</span>
+              <input id="otpInput" type="text" inputmode="numeric" placeholder="6-digit OTP" maxlength="6" />
+            </label>
+            <p id="otpHint" class="small" style="color:#7e22ce;font-weight:700;margin:0;"></p>
+          </div>
+          <label class="field">
             <span>Display Name</span>
             <input id="nameInput" type="text" placeholder="e.g. Aarav" required maxlength="24" />
           </label>
@@ -567,6 +581,6 @@
 
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=6"></script>
 </body>
 </html>

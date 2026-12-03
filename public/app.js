@@ -48,7 +48,49 @@ const userBadge = document.getElementById("userBadge");
 const callerFields = document.getElementById("callerFields");
 const hostCodeField = document.getElementById("hostCodeField");
 const nameInput = document.getElementById("nameInput");
+const phoneInput = document.getElementById("phoneInput");
+const otpBox = document.getElementById("otpBox");
+const otpInput = document.getElementById("otpInput");
+const otpHint = document.getElementById("otpHint");
+const sendOtpBtn = document.getElementById("sendOtpBtn");
 const hostCodeInput = document.getElementById("hostCodeInput");
+
+let verifiedPhone = localStorage.getItem("kc_phone") || "";
+let verifiedToken = localStorage.getItem("kc_token") || "";
+if (verifiedPhone && phoneInput) {
+  phoneInput.value = verifiedPhone;
+}
+
+sendOtpBtn?.addEventListener("click", async () => {
+  const phone = phoneInput.value.trim();
+  if (!phone) return showToast("Enter your 10-digit mobile number.");
+  sendOtpBtn.disabled = true;
+  sendOtpBtn.textContent = "Sending...";
+  try {
+    const res = await fetch("/api/auth/send-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "Could not send OTP.");
+    } else {
+      otpBox.classList.remove("hidden");
+      otpInput.required = true;
+      otpHint.textContent = data.demoOtp
+        ? `Demo OTP: ${data.demoOtp} (Add FAST2SMS_API_KEY in Render for live SMS)`
+        : "OTP sent via SMS to your mobile number!";
+      otpInput.focus();
+      showToast(data.demoOtp ? `Demo OTP: ${data.demoOtp}` : "OTP sent!");
+    }
+  } catch {
+    showToast("Network error sending OTP.");
+  } finally {
+    sendOtpBtn.disabled = false;
+    sendOtpBtn.textContent = "Resend OTP";
+  }
+});
 
 // Rotate hero background between periwinkle and soft pink like OkCupid
 if (popHeroBg) {
@@ -386,19 +428,62 @@ document.querySelectorAll(".role-btn").forEach((btn) => {
     callerFields.classList.toggle("hidden", isHost);
     hostCodeField.classList.toggle("hidden", !isHost);
     nameInput.required = !isHost;
+    phoneInput.required = !isHost;
     hostCodeInput.required = isHost;
   });
 });
 
-// Registration
-document.getElementById("setupForm").addEventListener("submit", (e) => {
+// Registration (Phone OTP verified for Callers, Invite Code for Hosts)
+document.getElementById("setupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (selectedRole === "host") {
+    socket.emit("user:register", {
+      role: "host",
+      hostCode: hostCodeInput.value,
+    });
+    return;
+  }
+
+  const enteredPhone = phoneInput.value.replace(/\D/g, "").slice(-10);
+  if (enteredPhone.length !== 10) {
+    showToast("Please enter a valid 10-digit mobile number.");
+    return;
+  }
+
+  // If phone changed or not yet verified, verify OTP first
+  if (enteredPhone !== verifiedPhone || !verifiedToken || !otpBox.classList.contains("hidden")) {
+    const otp = otpInput.value.trim();
+    if (!otp) {
+      showToast("Click 'Send OTP' and enter the 6-digit OTP first.");
+      return;
+    }
+    const res = await fetch("/api/auth/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: enteredPhone,
+        otp,
+        name: nameInput.value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "Invalid OTP.");
+      return;
+    }
+    verifiedPhone = data.phone;
+    verifiedToken = data.sessionToken;
+    localStorage.setItem("kc_phone", verifiedPhone);
+    localStorage.setItem("kc_token", verifiedToken);
+  }
+
   socket.emit("user:register", {
+    role: "caller",
+    phone: verifiedPhone,
+    sessionToken: verifiedToken,
     name: nameInput.value,
-    role: selectedRole,
     gender: document.getElementById("genderInput").value,
     language: document.getElementById("langInput").value,
-    hostCode: hostCodeInput.value,
   });
 });
 
