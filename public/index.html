@@ -17,13 +17,17 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Playfair+Display:ital,wght@0,800;0,900;1,800;1,900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Chilanka&family=Gayathri:wght@400;700&family=Playfair+Display:ital,wght@0,800;0,900;1,800;1,900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body class="pop-landing">
   <!-- 1. OkCupid-Inspired Pop Editorial Landing Page -->
   <div id="setupView">
     <div class="pop-hero-bg" id="popHeroBg">
+      <!-- Live Floating Bokeh / Heart Particles -->
+      <div class="hero-particles" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
       <header class="pop-nav">
         <div class="pop-brand">
           <img src="/icon.svg" alt="KC Heart Logo" class="brand-icon" />
@@ -40,28 +44,27 @@
         <div class="pop-hero-left">
           <div class="ck-title-card">
             <img src="/icon.svg" alt="KC" class="ck-card-icon" />
-            <span>KC &hearts; WHERE HEARTS MEET IN KOCHI</span>
+            <span class="ml-font">KC &hearts; കൊച്ചിയുടെ സ്വന്തം വോയിസ് &amp; ചാറ്റ് ക്ലബ്</span>
           </div>
           <h1 class="pop-headline kochi-title-stack">
             <span class="kochi-word">KOCHI</span>
             <span class="connect-script">Connect <span class="headline-heart">&hearts;</span></span>
           </h1>
-          <p class="where-hearts-meet">&mdash; Where Hearts Meet. &mdash;</p>
-          <p class="hand-note">Late-night talks, music &amp; genuine friendships in Kochi ✨</p>
+          <p class="where-hearts-meet">&mdash; Where Hearts Meet &bull; <span class="ml-font">ഹൃദയങ്ങൾ ഒന്നാകുന്നിടം</span> &mdash;</p>
+          <p class="hand-note ml-cute">മനസ്സ് തുറന്ന് സംസാരിക്കാം, കൊച്ചിയുടെ സ്വന്തം ക്ലബിൽ ✨</p>
           <p class="pop-copy kochi-copy">
             KochiConnect is the 1-on-1 audio &amp; chat platform that connects you with verified hosts right here in Kerala.
-            You deserve real conversations.<br />
-            Start talking today!
+            <span class="ml-font">വിശ്വസ്തരായ സുഹൃത്തുക്കളോട് ഇപ്പോൾ തന്നെ സംസാരിക്കാം!</span>
           </p>
           <p class="pop-terms kochi-terms">
             18+ Safe Kochi Community &bull; Pay per minute starting at ₹5/min via UPI.
           </p>
           <div class="hero-cta-row">
-            <button type="button" id="openJoinHeroBtn" class="pop-black-btn">
+            <button type="button" id="openJoinHeroBtn" class="pop-black-btn shine-btn">
               JOIN KOCHICONNECT &hearts;
             </button>
-            <button type="button" id="openStrangerHeroBtn" class="pop-white-btn">
-              STRANGER TEXT CHAT (FREE)
+            <button type="button" id="openStrangerHeroBtn" class="pop-white-btn ml-font">
+              അപരിചിതരോട് ചാറ്റ് (FREE)
             </button>
           </div>
           <div class="pop-get-app">
@@ -168,19 +171,19 @@
       <div class="pop-container">
         <div class="pop-section-head">
           <div>
-            <span class="buddy-kicker">FROM A STRANGER TO A FRIEND &hearts;</span>
-            <h2>FIND YOUR BUDDY IN KOCHI</h2>
+            <span class="buddy-kicker ml-font">അപരിചിതരിൽ നിന്ന് സുഹൃത്തുക്കളിലേക്ക് &hearts;</span>
+            <h2>FIND YOUR BUDDY &bull; <span class="ml-font">സുഹൃത്തിനെ കണ്ടെത്തൂ</span></h2>
           </div>
           <span class="pop-sub">Tap any moment to pop open &amp; connect</span>
         </div>
 
         <div class="buddy-grid">
-          <div class="buddy-card buddy-featured clickable-photo" data-popup-title="Find Your Buddy Tonight ♥" data-popup-sub="Sitting alone with your headphones? Tap Call Now and turn a quiet evening in Kochi into a warm conversation." data-popup-img="/images/buddy-alone.jpg" data-popup-rate="Instant Match">
+          <div class="buddy-card buddy-featured clickable-photo" data-popup-title="Find Your Buddy Tonight ♥" data-popup-sub="രാത്രിയിൽ തനിച്ചാണോ? സംസാരിക്കാൻ കൊച്ചിയിൽ ഒരാൾ കാത്തിരിക്കുന്നു." data-popup-img="/images/buddy-alone.jpg" data-popup-rate="Instant Match">
             <img src="/images/buddy-alone.jpg" alt="Sitting alone with headphones in Kochi" class="buddy-img" />
             <div class="buddy-overlay">
               <span class="buddy-pill">FIND YOUR BUDDY &hearts;</span>
-              <strong>Alone on a quiet evening?</strong>
-              <p>Someone in Kochi is just one tap away.</p>
+              <strong class="ml-font">രാത്രിയിൽ തനിച്ചാണോ?</strong>
+              <p class="ml-font">സംസാരിക്കാൻ കൊച്ചിയിൽ ഒരാൾ കാത്തിരിക്കുന്നു.</p>
             </div>
           </div>
 
@@ -543,8 +546,8 @@
   <!-- Always-Visible Right-Side Rotating Hook Card -->
   <div id="floatingHook" class="floating-hook" role="region" aria-label="Quick Connect">
     <span class="hook-dot"></span>
-    <span id="hookText" class="hook-text">No one to talk to?</span>
-    <button type="button" id="hookConnectBtn" class="hook-btn">Connect &hearts;</button>
+    <span id="hookText" class="hook-text ml-font">സംസാരിക്കാൻ ആരുമില്ലേ?</span>
+    <button type="button" id="hookConnectBtn" class="hook-btn ml-font">കണക്ട് &hearts;</button>
   </div>
 
   <div id="toast" class="toast hidden"></div>

@@ -55,12 +55,12 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
-// Always-Visible Right-Side Rotating Hook
+// Always-Visible Right-Side Rotating Hook (Malayalam)
 const hookMessages = [
-  "No one to talk to?",
-  "We can.",
-  "From a stranger to a friend... and more ♥",
-  "Come, let's connect!",
+  "സംസാരിക്കാൻ ആരുമില്ലേ?",
+  "നമുക്ക് സംസാരിക്കാം.",
+  "അപരിചിതരിൽ നിന്ന് സുഹൃത്തുക്കളിലേക്ക്... ♥",
+  "വരൂ, കണക്ട് ചെയ്യാം!",
 ];
 let hookIdx = 0;
 const hookTextEl = document.getElementById("hookText");

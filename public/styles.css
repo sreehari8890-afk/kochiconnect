@@ -35,11 +35,80 @@ body {
 .mt-16 { margin-top: 16px; }
 
 /* ===== Kerala Twilight Hero + Pop Editorial Landing ===== */
+.ml-font { font-family: "Gayathri", "Plus Jakarta Sans", sans-serif; }
+.ml-cute { font-family: "Chilanka", "Gayathri", cursive; }
+
 .pop-hero-bg {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(135deg, rgba(35, 16, 58, 0.72), rgba(88, 28, 86, 0.62)), url("/images/kochi-banner.png") center/cover no-repeat;
   color: #ffffff;
   padding-bottom: 56px;
   border-bottom: 3px solid var(--ink);
+}
+.pop-hero-bg::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 182, 232, 0.16) 48%, rgba(255, 255, 255, 0.12) 50%, transparent 62%);
+  animation: heroShine 7s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+@keyframes heroShine {
+  0% { transform: translateX(-60%) translateY(-10%); }
+  50% { transform: translateX(60%) translateY(10%); }
+  100% { transform: translateX(-60%) translateY(-10%); }
+}
+.pop-hero-bg > * { position: relative; z-index: 1; }
+
+.hero-particles {
+  position: absolute !important;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0 !important;
+}
+.hero-particles span {
+  position: absolute;
+  bottom: -20px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffc6ec 0%, rgba(236, 72, 153, 0) 70%);
+  box-shadow: 0 0 14px rgba(255, 198, 236, 0.8);
+  animation: floatUp 9s linear infinite;
+  opacity: 0;
+}
+.hero-particles span:nth-child(1) { left: 12%; width: 12px; height: 12px; animation-duration: 8s; animation-delay: 0s; }
+.hero-particles span:nth-child(2) { left: 28%; width: 8px; height: 8px; animation-duration: 11s; animation-delay: 2s; }
+.hero-particles span:nth-child(3) { left: 46%; width: 14px; height: 14px; animation-duration: 9s; animation-delay: 4s; }
+.hero-particles span:nth-child(4) { left: 64%; width: 9px; height: 9px; animation-duration: 10s; animation-delay: 1s; }
+.hero-particles span:nth-child(5) { left: 78%; width: 13px; height: 13px; animation-duration: 7.5s; animation-delay: 3s; }
+.hero-particles span:nth-child(6) { left: 90%; width: 10px; height: 10px; animation-duration: 12s; animation-delay: 5s; }
+@keyframes floatUp {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  20% { opacity: 0.85; }
+  80% { opacity: 0.7; }
+  100% { transform: translateY(-540px) scale(1.25); opacity: 0; }
+}
+
+.shine-btn {
+  position: relative;
+  overflow: hidden;
+}
+.shine-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: btnSweep 3.8s infinite;
+}
+@keyframes btnSweep {
+  0% { left: -100%; }
+  45%, 100% { left: 160%; }
 }
 .pop-hero-bg .pop-logo-text,
 .pop-hero-bg .pop-nav-hint { color: #ffffff; text-shadow: 0 2px 8px rgba(0,0,0,0.45); }
