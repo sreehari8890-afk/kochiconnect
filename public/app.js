@@ -55,52 +55,74 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
-// Background Vibe Music Player (auto-plays on open / first touch, auto-pauses on live calls)
+// Background Vibe Music Playlist (Kochi Connect song -> Romantic Flute -> loop, mobile-safe)
 const bgMusic = document.getElementById("bgMusic");
 const musicToggleBtn = document.getElementById("musicToggleBtn");
+const musicPlaylist = ["/bg-music.mp3", "/flute-music.mp3"];
+let currentTrackIdx = 0;
 let userPausedMusic = false;
 
-async function startBgMusic() {
-  if (!bgMusic || !musicToggleBtn || userPausedMusic || activeCall) return false;
-  try {
-    await bgMusic.play();
-    musicToggleBtn.textContent = "🎵 Playing";
+function updateMusicBtn(isPlaying) {
+  if (!musicToggleBtn) return;
+  if (isPlaying) {
+    musicToggleBtn.textContent = currentTrackIdx === 0 ? "🎵 Playing" : "🎵 Flute";
     musicToggleBtn.classList.add("playing");
-    return true;
-  } catch {
-    return false;
+  } else {
+    musicToggleBtn.textContent = "🎵 Vibe Music";
+    musicToggleBtn.classList.remove("playing");
   }
+}
+
+function tryPlayBgMusic() {
+  if (!bgMusic || userPausedMusic || activeCall) return;
+  const playPromise = bgMusic.play();
+  if (playPromise && typeof playPromise.then === "function") {
+    playPromise
+      .then(() => {
+        updateMusicBtn(true);
+        removeUnlockListeners();
+      })
+      .catch(() => {});
+  }
+}
+
+function unlockMobileAudio() {
+  tryPlayBgMusic();
+}
+
+function removeUnlockListeners() {
+  document.removeEventListener("click", unlockMobileAudio);
+  document.removeEventListener("touchend", unlockMobileAudio);
+  document.removeEventListener("keydown", unlockMobileAudio);
 }
 
 if (bgMusic && musicToggleBtn) {
   bgMusic.volume = 0.35;
 
-  // 1. Try playing immediately when page opens
-  startBgMusic().then((started) => {
-    if (!started) {
-      // 2. If browser blocks autoplay, start automatically on first tap/click anywhere on the page
-      const unlockAudio = async () => {
-        if (await startBgMusic()) {
-          document.removeEventListener("pointerdown", unlockAudio);
-          document.removeEventListener("keydown", unlockAudio);
-        }
-      };
-      document.addEventListener("pointerdown", unlockAudio, { passive: true });
-      document.addEventListener("keydown", unlockAudio, { passive: true });
-    }
+  // Seamless 2-track loop: Song -> Flute -> Song
+  bgMusic.addEventListener("ended", () => {
+    currentTrackIdx = (currentTrackIdx + 1) % musicPlaylist.length;
+    bgMusic.src = musicPlaylist[currentTrackIdx];
+    bgMusic.load();
+    tryPlayBgMusic();
   });
 
-  musicToggleBtn.addEventListener("click", async (e) => {
+  // 1. Try auto-playing immediately on open
+  tryPlayBgMusic();
+  // 2. Mobile Chrome/Safari unlock on first tap/click anywhere
+  document.addEventListener("click", unlockMobileAudio);
+  document.addEventListener("touchend", unlockMobileAudio);
+  document.addEventListener("keydown", unlockMobileAudio);
+
+  musicToggleBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     if (bgMusic.paused) {
       userPausedMusic = false;
-      const ok = await startBgMusic();
-      if (!ok) showToast("Tap again to play music.");
+      tryPlayBgMusic();
     } else {
       userPausedMusic = true;
       bgMusic.pause();
-      musicToggleBtn.textContent = "🎵 Vibe Music";
-      musicToggleBtn.classList.remove("playing");
+      updateMusicBtn(false);
     }
   });
 }
