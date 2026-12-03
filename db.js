@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 
 const DB_PATH = path.join(__dirname, "db.json");
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const defaultData = {
   adminPin: process.env.ADMIN_PIN || "1234",
@@ -29,26 +31,86 @@ const defaultData = {
       totalMinutes: 0,
     },
   },
-  callers: {}, // nameLower -> { name, balance, totalSpent }
-  calls: [], // { id, callerName, hostName, hostCode, durationSec, totalCharged, hostEarned, endedAt }
-  reports: [], // { id, reporterName, reportedName, callId, reason, createdAt }
+  callers: {},
+  calls: [],
+  reports: [],
 };
+
+let saveQueue = Promise.resolve();
+
+async function initDb() {
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/kochiconnect_state?id=eq.main&select=data`, {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+        },
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        if (rows.length > 0 && rows[0].data) {
+          return {
+            ...structuredClone(defaultData),
+            ...rows[0].data,
+            adminPin: process.env.ADMIN_PIN || rows[0].data.adminPin || "1234",
+          };
+        }
+        await saveToSupabase(defaultData);
+        return structuredClone(defaultData);
+      }
+    } catch (err) {
+      console.error("Supabase init failed, falling back to local db.json:", err.message);
+    }
+  }
+  return loadDb();
+}
 
 function loadDb() {
   try {
     if (fs.existsSync(DB_PATH)) {
       const raw = fs.readFileSync(DB_PATH, "utf8");
-      return { ...defaultData, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return {
+        ...structuredClone(defaultData),
+        ...parsed,
+        adminPin: process.env.ADMIN_PIN || parsed.adminPin || "1234",
+      };
     }
   } catch (err) {
     console.error("Failed to load db.json, using defaults:", err.message);
   }
-  saveDb(defaultData);
-  return structuredClone(defaultData);
+  const initial = structuredClone(defaultData);
+  fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), "utf8");
+  return initial;
+}
+
+async function saveToSupabase(data) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/kochiconnect_state`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates",
+      },
+      body: JSON.stringify({ id: "main", data }),
+    });
+  } catch (err) {
+    console.error("Supabase save error:", err.message);
+  }
 }
 
 function saveDb(data) {
-  fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), "utf8");
+  try {
+    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), "utf8");
+  } catch {}
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    const snapshot = structuredClone(data);
+    saveQueue = saveQueue.then(() => saveToSupabase(snapshot));
+  }
 }
 
-module.exports = { loadDb, saveDb };
+module.exports = { initDb, loadDb, saveDb };

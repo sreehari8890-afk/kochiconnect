@@ -2,7 +2,8 @@ const express = require("express");
 const http = require("http");
 const path = require("path");
 const { Server } = require("socket.io");
-const { loadDb, saveDb } = require("./db");
+const { RtcTokenBuilder, RtcRole } = require("agora-token");
+const { initDb, loadDb, saveDb } = require("./db");
 
 const app = express();
 const server = http.createServer(app);
@@ -14,8 +15,26 @@ app.use(express.static(path.join(__dirname, "public")));
 const PORT = process.env.PORT || 3000;
 const HOST_SHARE = 0.4; // 40% to host, 60% platform margin
 const BILLING_INTERVAL_MS = 10000; // Bill every 10 seconds (pro-rated from ₹/min)
+const AGORA_APP_ID = process.env.AGORA_APP_ID || "";
+const AGORA_APP_CERT = process.env.AGORA_APP_CERTIFICATE || "";
 
 let db = loadDb();
+
+function buildAgoraConfig(channel, uid) {
+  if (!AGORA_APP_ID || !AGORA_APP_CERT) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const privilegeExpiredTs = now + 3600;
+  const token = RtcTokenBuilder.buildTokenWithUid(
+    AGORA_APP_ID,
+    AGORA_APP_CERT,
+    channel,
+    uid,
+    RtcRole.PUBLISHER,
+    privilegeExpiredTs,
+    privilegeExpiredTs
+  );
+  return { appId: AGORA_APP_ID, channel, token, uid };
+}
 
 // Live socket state
 const users = new Map(); // socketId -> user object
@@ -398,6 +417,7 @@ io.on("connection", (socket) => {
       peerId: call.hostId,
       peerName: host?.name || "Host",
       ratePerMin: call.ratePerMin,
+      agora: buildAgoraConfig(callId, 1),
     });
 
     io.to(call.hostId).emit("call:started", {
@@ -406,6 +426,7 @@ io.on("connection", (socket) => {
       peerId: call.callerId,
       peerName: caller?.name || "Caller",
       ratePerMin: call.ratePerMin,
+      agora: buildAgoraConfig(callId, 2),
     });
 
     startBilling(call);
@@ -521,6 +542,9 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`Connect Kochi MVP running at http://localhost:${PORT}`);
+initDb().then((loaded) => {
+  db = loaded;
+  server.listen(PORT, () => {
+    console.log(`KochiConnect running at http://localhost:${PORT} (Supabase: ${Boolean(process.env.SUPABASE_URL)}, Agora: ${Boolean(AGORA_APP_ID)})`);
+  });
 });
