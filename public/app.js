@@ -55,6 +55,28 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
+// Background Vibe Music Player (auto-pauses on live calls)
+const bgMusic = document.getElementById("bgMusic");
+const musicToggleBtn = document.getElementById("musicToggleBtn");
+if (bgMusic && musicToggleBtn) {
+  bgMusic.volume = 0.35;
+  musicToggleBtn.addEventListener("click", async () => {
+    if (bgMusic.paused) {
+      try {
+        await bgMusic.play();
+        musicToggleBtn.textContent = "🎵 Playing";
+        musicToggleBtn.classList.add("playing");
+      } catch {
+        showToast("Tap again to play music.");
+      }
+    } else {
+      bgMusic.pause();
+      musicToggleBtn.textContent = "🎵 Vibe Music";
+      musicToggleBtn.classList.remove("playing");
+    }
+  });
+}
+
 // Always-Visible Right-Side Rotating Hook (Malayalam)
 const hookMessages = [
   "സംസാരിക്കാൻ ആരുമില്ലേ?",
@@ -503,6 +525,11 @@ async function setupAgoraAudio(agora) {
 }
 
 socket.on("call:started", async ({ callId, role, peerId, peerName, ratePerMin, agora }) => {
+  if (bgMusic && !bgMusic.paused) {
+    bgMusic.pause();
+    musicToggleBtn?.classList.remove("playing");
+    if (musicToggleBtn) musicToggleBtn.textContent = "🎵 Vibe Music";
+  }
   ringingBanner.classList.add("hidden");
   incomingModal.classList.add("hidden");
   pendingRingingCallId = null;

@@ -34,6 +34,7 @@
           <span class="pop-logo-text">KochiConnect <span class="heart-accent">&hearts;</span></span>
         </div>
         <div class="pop-nav-right">
+          <button type="button" id="musicToggleBtn" class="pop-outline-btn music-btn" aria-label="Toggle background music">🎵 Vibe Music</button>
           <button id="installAppBtn" class="pop-outline-btn hidden">Install App</button>
           <span class="pop-nav-hint">Ready to talk?</span>
           <button type="button" id="openJoinTopBtn" class="pop-outline-btn">Sign in</button>
@@ -549,6 +550,8 @@
     <span id="hookText" class="hook-text ml-font">സംസാരിക്കാൻ ആരുമില്ലേ?</span>
     <button type="button" id="hookConnectBtn" class="hook-btn ml-font">കണക്ട് &hearts;</button>
   </div>
+
+  <audio id="bgMusic" src="/bg-music.mp3" loop preload="none"></audio>
 
   <div id="toast" class="toast hidden"></div>
 
