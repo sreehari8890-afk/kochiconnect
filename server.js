@@ -22,6 +22,22 @@ const users = new Map(); // socketId -> user object
 const activeCalls = new Map(); // callId -> call object
 const blockedPairs = new Set(); // "userA:userB"
 
+// Anonymous Stranger-to-Stranger Text Chat Queue
+let strangerQueue = []; // array of socketIds waiting
+const strangerPairs = new Map(); // socketId -> partnerSocketId
+
+function leaveStrangerChat(socketId, notifyPartner = true) {
+  strangerQueue = strangerQueue.filter((id) => id !== socketId);
+  const partnerId = strangerPairs.get(socketId);
+  if (partnerId) {
+    strangerPairs.delete(socketId);
+    strangerPairs.delete(partnerId);
+    if (notifyPartner) {
+      io.to(partnerId).emit("stranger:left");
+    }
+  }
+}
+
 function requireAdmin(req, res, next) {
   const pin = req.headers["x-admin-pin"];
   if (pin !== db.adminPin) {
@@ -464,7 +480,38 @@ io.on("connection", (socket) => {
     io.to(call.hostId).emit("chat:message", payload);
   });
 
+  // Anonymous Stranger-to-Stranger Text Chat (no name or gender shared)
+  socket.on("stranger:find", () => {
+    leaveStrangerChat(socket.id, true);
+    const partnerId = strangerQueue.find((id) => id !== socket.id && io.sockets.sockets.get(id));
+    if (partnerId) {
+      strangerQueue = strangerQueue.filter((id) => id !== partnerId && id !== socket.id);
+      strangerPairs.set(socket.id, partnerId);
+      strangerPairs.set(partnerId, socket.id);
+      io.to(socket.id).emit("stranger:matched");
+      io.to(partnerId).emit("stranger:matched");
+    } else {
+      if (!strangerQueue.includes(socket.id)) strangerQueue.push(socket.id);
+      socket.emit("stranger:waiting");
+    }
+  });
+
+  socket.on("stranger:msg", ({ text }) => {
+    const partnerId = strangerPairs.get(socket.id);
+    if (!partnerId || !text) return;
+    const cleanText = String(text).trim().slice(0, 500);
+    if (!cleanText) return;
+    const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    socket.emit("stranger:msg", { self: true, text: cleanText, timestamp });
+    io.to(partnerId).emit("stranger:msg", { self: false, text: cleanText, timestamp });
+  });
+
+  socket.on("stranger:stop", () => {
+    leaveStrangerChat(socket.id, true);
+  });
+
   socket.on("disconnect", () => {
+    leaveStrangerChat(socket.id, true);
     const user = users.get(socket.id);
     if (user?.currentCallId) {
       endCall(user.currentCallId, "disconnected");
