@@ -55,20 +55,27 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
-// Background Vibe Music Playlist (Kochi Connect song -> Romantic Flute -> loop, mobile-safe)
+// White-Screen Logo Splash Intro (auto-dismisses after 1.35s)
+const splashScreen = document.getElementById("splashScreen");
+if (splashScreen) {
+  setTimeout(() => {
+    splashScreen.classList.add("splash-hide");
+    setTimeout(() => splashScreen.remove(), 650);
+  }, 1350);
+}
+
+// Background Vibe Music (Romantic Flute Instrumental Only on Loop, mobile-safe)
 const bgMusic = document.getElementById("bgMusic");
 const musicToggleBtn = document.getElementById("musicToggleBtn");
-const musicPlaylist = ["/bg-music.mp3", "/flute-music.mp3"];
-let currentTrackIdx = 0;
 let userPausedMusic = false;
 
 function updateMusicBtn(isPlaying) {
   if (!musicToggleBtn) return;
   if (isPlaying) {
-    musicToggleBtn.textContent = currentTrackIdx === 0 ? "🎵 Playing" : "🎵 Flute";
+    musicToggleBtn.textContent = "🎵 Flute Playing";
     musicToggleBtn.classList.add("playing");
   } else {
-    musicToggleBtn.textContent = "🎵 Vibe Music";
+    musicToggleBtn.textContent = "🎵 Flute Music";
     musicToggleBtn.classList.remove("playing");
   }
 }
@@ -98,14 +105,7 @@ function removeUnlockListeners() {
 
 if (bgMusic && musicToggleBtn) {
   bgMusic.volume = 0.35;
-
-  // Seamless 2-track loop: Song -> Flute -> Song
-  bgMusic.addEventListener("ended", () => {
-    currentTrackIdx = (currentTrackIdx + 1) % musicPlaylist.length;
-    bgMusic.src = musicPlaylist[currentTrackIdx];
-    bgMusic.load();
-    tryPlayBgMusic();
-  });
+  bgMusic.loop = true;
 
   // 1. Try auto-playing immediately on open
   tryPlayBgMusic();

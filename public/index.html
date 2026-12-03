@@ -21,6 +21,15 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body class="pop-landing">
+  <!-- White-Screen Logo Splash Animation -->
+  <div id="splashScreen" class="splash-screen" aria-hidden="true">
+    <div class="splash-inner">
+      <img src="/icon.svg" alt="KochiConnect" class="splash-logo" />
+      <div class="splash-title">KochiConnect <span>&hearts;</span></div>
+      <div class="splash-sub">Where Hearts Meet.</div>
+    </div>
+  </div>
+
   <!-- 1. OkCupid-Inspired Pop Editorial Landing Page -->
   <div id="setupView">
     <div class="pop-hero-bg" id="popHeroBg">
@@ -552,12 +561,12 @@
     <button type="button" id="hookConnectBtn" class="hook-btn ml-font">കണക്ട് &hearts;</button>
   </div>
 
-  <audio id="bgMusic" src="/bg-music.mp3" preload="auto" playsinline></audio>
+  <audio id="bgMusic" src="/flute-music.mp3" loop preload="auto" playsinline></audio>
 
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>
