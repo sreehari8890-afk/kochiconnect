@@ -5,6 +5,8 @@ let selectedRole = "caller";
 let activeCall = null;
 let peerConnection = null;
 let localStream = null;
+let agoraClient = null;
+let agoraLocalTrack = null;
 let isMuted = false;
 let pendingIncomingCallId = null;
 let pendingRingingCallId = null;
@@ -481,7 +483,26 @@ socket.on("webrtc:signal", async ({ from, signal }) => {
   }
 });
 
-socket.on("call:started", async ({ callId, role, peerId, peerName, ratePerMin }) => {
+async function setupAgoraAudio(agora) {
+  agoraClient = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+  agoraClient.on("user-published", async (user, mediaType) => {
+    await agoraClient.subscribe(user, mediaType);
+    if (mediaType === "audio") {
+      user.audioTrack.play();
+    }
+  });
+  await agoraClient.join(agora.appId, agora.channel, agora.token, agora.uid);
+  try {
+    agoraLocalTrack = await AgoraRTC.createMicrophoneAudioTrack();
+    await agoraClient.publish([agoraLocalTrack]);
+    document.getElementById("callStatus").textContent = "Live HD Audio (IP Protected) + Chat";
+  } catch {
+    document.getElementById("callStatus").textContent = "Chat Only (Mic blocked)";
+    showToast("Microphone unavailable — continuing in text chat mode.");
+  }
+}
+
+socket.on("call:started", async ({ callId, role, peerId, peerName, ratePerMin, agora }) => {
   ringingBanner.classList.add("hidden");
   incomingModal.classList.add("hidden");
   pendingRingingCallId = null;
@@ -494,7 +515,11 @@ socket.on("call:started", async ({ callId, role, peerId, peerName, ratePerMin })
   document.getElementById("callMoney").textContent = "₹0.00";
   callView.classList.remove("hidden");
 
-  await setupWebRTC(peerId, role === "caller");
+  if (agora && window.AgoraRTC) {
+    await setupAgoraAudio(agora);
+  } else {
+    await setupWebRTC(peerId, role === "caller");
+  }
 });
 
 socket.on("call:tick", (data) => {
@@ -509,6 +534,15 @@ socket.on("call:tick", (data) => {
 });
 
 function cleanupCallUI() {
+  if (agoraLocalTrack) {
+    agoraLocalTrack.stop();
+    agoraLocalTrack.close();
+    agoraLocalTrack = null;
+  }
+  if (agoraClient) {
+    agoraClient.leave().catch(() => {});
+    agoraClient = null;
+  }
   if (peerConnection) {
     peerConnection.close();
     peerConnection = null;
@@ -530,9 +564,12 @@ document.getElementById("endCallBtn").addEventListener("click", () => {
 });
 
 document.getElementById("muteBtn").addEventListener("click", () => {
-  if (!localStream) return;
   isMuted = !isMuted;
-  localStream.getAudioTracks().forEach((t) => (t.enabled = !isMuted));
+  if (agoraLocalTrack) {
+    agoraLocalTrack.setMuted(isMuted);
+  } else if (localStream) {
+    localStream.getAudioTracks().forEach((t) => (t.enabled = !isMuted));
+  }
   document.getElementById("muteBtn").textContent = isMuted ? "Unmute Mic" : "Mute Mic";
 });
 
