@@ -41,18 +41,55 @@ const users = new Map(); // socketId -> user object
 const activeCalls = new Map(); // callId -> call object
 const blockedPairs = new Set(); // "userA:userB"
 
-// Anonymous Stranger-to-Stranger Text Chat Queue
+// Anonymous Stranger-to-Stranger Text Chat Queue + Transparent Free AI Buddy Fallback
 let strangerQueue = []; // array of socketIds waiting
-const strangerPairs = new Map(); // socketId -> partnerSocketId
+const strangerPairs = new Map(); // socketId -> partnerSocketId (or "AI_BUDDY")
+
+function getAiBuddyReply(userText) {
+  const t = String(userText || "").toLowerCase();
+  if (/(hi|hello|hey|hai|helo|halo|namaskaram|sugam)/.test(t)) {
+    const greetings = [
+      "Hey! Sugamalle? 😊 I'm Kochi AI Buddy (a friendly bot here while real hosts come online). How's your day going?",
+      "Hai! Welcome to KochiConnect ♥ Sugamano? Tell me, what's on your mind today?",
+      "Hello from Kochi! ✨ I'm your AI Buddy bot—ready to chat in Malayalam or English. Enthella vishesham?",
+    ];
+    return greetings[Math.floor(Math.random() * greetings.length)];
+  }
+  if (/(alone|lonely|bored|sad|stress|tired|sleep|night)/.test(t)) {
+    return "Totally get that feeling... late nights can feel quiet sometimes. Want to vent, talk about movies, or just chill? I'm listening! 🌙";
+  }
+  if (/(kochi|kerala|marine|fort|infopark|kakkanad|ernakulam|chai|chaya)/.test(t)) {
+    return "Nothing beats an evening breeze at Marine Drive or a hot chaya in Fort Kochi! ☕ Which part of Kochi are you from?";
+  }
+  if (/(girl|boy|male|female|age|name|who are you|bot|real)/.test(t)) {
+    return "I'm Kochi AI Buddy — an automated AI bot here 24/7 so you never feel alone when human hosts are busy! You can also join a live call with verified human hosts anytime. ♥";
+  }
+  if (/(music|song|movie|film|mollywood)/.test(t)) {
+    return "Malayalam indie songs & classic Mollywood movies are the best vibe! 🎵 Have you tried the Vibe Music player at the top of KochiConnect?";
+  }
+  if (/(bye|gn|good night|see you|pokunnu)/.test(t)) {
+    return "Good night & take care! Come back to KochiConnect anytime you want someone to talk to ♥";
+  }
+  const fallbacks = [
+    "Haha nice! Tell me more—entha paripadi today? 😊",
+    "I hear you! Sometimes just typing it out makes things lighter. What else is going on?",
+    "That sounds interesting! Are you a night owl or usually up early in Kochi? 🌙",
+    "Poli! 😄 By the way, if you want a live voice call with a real verified host, tap 'Join KochiConnect' anytime.",
+    "True that! What kind of music or movies do you enjoy when chilling?",
+  ];
+  return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+}
 
 function leaveStrangerChat(socketId, notifyPartner = true) {
   strangerQueue = strangerQueue.filter((id) => id !== socketId);
   const partnerId = strangerPairs.get(socketId);
   if (partnerId) {
     strangerPairs.delete(socketId);
-    strangerPairs.delete(partnerId);
-    if (notifyPartner) {
-      io.to(partnerId).emit("stranger:left");
+    if (partnerId !== "AI_BUDDY") {
+      strangerPairs.delete(partnerId);
+      if (notifyPartner) {
+        io.to(partnerId).emit("stranger:left");
+      }
     }
   }
 }
@@ -517,6 +554,23 @@ io.on("connection", (socket) => {
     }
   });
 
+  socket.on("stranger:ai_start", () => {
+    leaveStrangerChat(socket.id, true);
+    strangerPairs.set(socket.id, "AI_BUDDY");
+    socket.emit("stranger:matched", { isAiBuddy: true });
+    const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    setTimeout(() => {
+      if (strangerPairs.get(socket.id) === "AI_BUDDY") {
+        socket.emit("stranger:msg", {
+          self: false,
+          isAiBuddy: true,
+          text: "Hai! I'm Kochi AI Buddy (Free Bot) 🤖♥ Real strangers are quiet right now, so let's chat! Sugamalle?",
+          timestamp,
+        });
+      }
+    }, 600);
+  });
+
   socket.on("stranger:msg", ({ text }) => {
     const partnerId = strangerPairs.get(socket.id);
     if (!partnerId || !text) return;
@@ -524,6 +578,22 @@ io.on("connection", (socket) => {
     if (!cleanText) return;
     const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     socket.emit("stranger:msg", { self: true, text: cleanText, timestamp });
+
+    if (partnerId === "AI_BUDDY") {
+      setTimeout(() => {
+        if (strangerPairs.get(socket.id) === "AI_BUDDY") {
+          const replyTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          socket.emit("stranger:msg", {
+            self: false,
+            isAiBuddy: true,
+            text: getAiBuddyReply(cleanText),
+            timestamp: replyTime,
+          });
+        }
+      }, 900);
+      return;
+    }
+
     io.to(partnerId).emit("stranger:msg", { self: false, text: cleanText, timestamp });
   });
 
