@@ -323,6 +323,80 @@ body {
 }
 .pop-pink-band { background: #ffe4f6; }
 
+/* Find Your Buddy Pop-up Gallery */
+.buddy-section {
+  background: linear-gradient(180deg, #f3e8ff 0%, #ffe4f6 100%);
+}
+.buddy-kicker {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #be185d;
+  margin-bottom: 4px;
+}
+.buddy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.buddy-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  background: var(--bg-dark);
+  height: 280px;
+}
+.buddy-featured {
+  grid-column: span 2;
+}
+.buddy-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+.buddy-card:hover .buddy-img {
+  transform: scale(1.05);
+}
+.buddy-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10,10,10,0.05) 35%, rgba(10,10,10,0.86) 100%);
+  color: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.buddy-overlay strong { font-size: 1.05rem; }
+.buddy-overlay p { margin: 0; font-size: 0.84rem; color: #f4f4f5; }
+.buddy-pill {
+  align-self: flex-start;
+  background: var(--grad);
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+@media (max-width: 860px) {
+  .buddy-grid { grid-template-columns: 1fr 1fr; }
+  .buddy-featured { grid-column: span 2; height: 240px; }
+  .buddy-card { height: 210px; }
+}
+@media (max-width: 520px) {
+  .buddy-grid { grid-template-columns: 1fr; gap: 12px; }
+  .buddy-featured { grid-column: span 1; height: 220px; }
+  .buddy-card { height: 200px; box-shadow: 4px 4px 0 var(--ink); }
+}
+
 .pop-container { max-width: 1120px; margin: 0 auto; }
 .pop-section h2 {
   margin: 0 0 22px;
