@@ -1,6 +1,7 @@
 const express = require("express");
 const http = require("http");
 const path = require("path");
+const crypto = require("crypto");
 const { Server } = require("socket.io");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 const { initDb, loadDb, saveDb } = require("./db");
@@ -40,6 +41,79 @@ function buildAgoraConfig(channel, uid) {
 const users = new Map(); // socketId -> user object
 const activeCalls = new Map(); // callId -> call object
 const blockedPairs = new Set(); // "userA:userB"
+const pendingOtps = new Map(); // phone -> { otp, expiresAt }
+
+function normalizePhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  return digits.length === 10 ? digits : "";
+}
+
+app.post("/api/auth/send-otp", async (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  if (!phone) {
+    return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number." });
+  }
+  const otp = String(Math.floor(100000 + Math.random() * 900000));
+  pendingOtps.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+
+  // Optional real SMS via Fast2SMS if API key is configured in Render
+  if (process.env.FAST2SMS_API_KEY) {
+    try {
+      await fetch("https://www.fast2sms.com/dev/bulkV2", {
+        method: "POST",
+        headers: {
+          authorization: process.env.FAST2SMS_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          route: "otp",
+          variables_values: otp,
+          numbers: phone,
+        }),
+      });
+      return res.json({ ok: true, mode: "sms" });
+    } catch (err) {
+      console.error("SMS send failed, falling back to demo OTP:", err.message);
+    }
+  }
+
+  return res.json({ ok: true, mode: "demo", demoOtp: otp });
+});
+
+app.post("/api/auth/verify-otp", (req, res) => {
+  const phone = normalizePhone(req.body.phone);
+  const otp = String(req.body.otp || "").trim();
+  const record = pendingOtps.get(phone);
+  if (!phone || !record || record.expiresAt < Date.now() || record.otp !== otp) {
+    return res.status(400).json({ error: "Invalid or expired OTP. Please try again." });
+  }
+  pendingOtps.delete(phone);
+
+  const token = crypto.randomBytes(24).toString("hex");
+  const displayName = String(req.body.name || "").trim().slice(0, 24);
+  if (!db.callers[phone]) {
+    db.callers[phone] = {
+      phone,
+      name: displayName || `User${phone.slice(-4)}`,
+      balance: 100, // ₹100 free demo credits
+      totalSpent: 0,
+      sessionToken: token,
+    };
+  } else {
+    if (displayName) db.callers[phone].name = displayName;
+    db.callers[phone].sessionToken = token;
+  }
+  saveDb(db);
+
+  return res.json({
+    ok: true,
+    phone,
+    sessionToken: token,
+    name: db.callers[phone].name,
+    balance: db.callers[phone].balance,
+  });
+});
 
 // Anonymous Stranger-to-Stranger Text Chat Queue + Transparent Free AI Buddy Fallback
 let strangerQueue = []; // array of socketIds waiting
@@ -311,17 +385,21 @@ io.on("connection", (socket) => {
       return;
     }
 
-    const name = (payload.name || "Guest").trim().slice(0, 24);
-    const callerKey = name.toLowerCase();
-    if (!db.callers[callerKey]) {
-      db.callers[callerKey] = { name, balance: 100, totalSpent: 0 };
-      saveDb(db);
+    const phone = normalizePhone(payload.phone);
+    const sessionToken = String(payload.sessionToken || "");
+    const callerRecord = phone ? db.callers[phone] : null;
+    if (!callerRecord || !sessionToken || callerRecord.sessionToken !== sessionToken) {
+      socket.emit("register:error", {
+        message: "Please verify your 10-digit mobile number with OTP first.",
+      });
+      return;
     }
 
     const user = {
       id: socket.id,
-      callerKey,
-      name: db.callers[callerKey].name,
+      callerKey: phone,
+      phone,
+      name: callerRecord.name,
       role: "caller",
       gender: payload.gender || "Any",
       language: payload.language || "Malayalam / English",
@@ -329,7 +407,7 @@ io.on("connection", (socket) => {
       online: true,
       inCall: false,
       currentCallId: null,
-      balance: db.callers[callerKey].balance,
+      balance: callerRecord.balance,
       earnings: 0,
     };
 
