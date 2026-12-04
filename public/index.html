@@ -279,22 +279,12 @@
     </div>
   </div>
 
-  <!-- Join / Sign-In Modal -->
+  <!-- Join / Sign-In Modal (Clean Caller-Only by default; ?host=1 for Private Host Portal) -->
   <div id="joinModal" class="modal-backdrop hidden">
     <div class="pop-modal">
       <div class="pop-modal-head">
-        <h3>Enter KochiConnect &hearts;</h3>
+        <h3 id="joinModalTitle">Enter KochiConnect &hearts;</h3>
         <button type="button" id="closeJoinModal" class="close-x">&times;</button>
-      </div>
-      <div class="role-tabs">
-        <button type="button" class="role-btn active" data-role="caller">
-          <strong>Caller</strong>
-          <span>₹100 Free Demo</span>
-        </button>
-        <button type="button" class="role-btn" data-role="host">
-          <strong>Host</strong>
-          <span>Earn ₹/min</span>
-        </button>
       </div>
       <form id="setupForm" class="stack">
         <div id="callerFields" class="stack">
@@ -581,6 +571,6 @@
 
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=6"></script>
+  <script src="/app.js?v=7"></script>
 </body>
 </html>

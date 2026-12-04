@@ -418,20 +418,19 @@ document.getElementById("quickTopupJump").addEventListener("click", () => {
   switchCallerTab("wallet");
 });
 
-// Role selection
-document.querySelectorAll(".role-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".role-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedRole = btn.dataset.role;
-    const isHost = selectedRole === "host";
-    callerFields.classList.toggle("hidden", isHost);
-    hostCodeField.classList.toggle("hidden", !isHost);
-    nameInput.required = !isHost;
-    phoneInput.required = !isHost;
-    hostCodeInput.required = isHost;
-  });
-});
+// Private Host Portal mode via ?host=1 (normal callers never see Host tab)
+const isHostPortal = new URLSearchParams(window.location.search).get("host") === "1";
+if (isHostPortal) {
+  selectedRole = "host";
+  callerFields.classList.add("hidden");
+  hostCodeField.classList.remove("hidden");
+  nameInput.required = false;
+  phoneInput.required = false;
+  hostCodeInput.required = true;
+  const titleEl = document.getElementById("joinModalTitle");
+  if (titleEl) titleEl.textContent = "Host Portal ♥";
+  setTimeout(() => joinModal.classList.remove("hidden"), 1500);
+}
 
 // Registration (Phone OTP verified for Callers, Invite Code for Hosts)
 document.getElementById("setupForm").addEventListener("submit", async (e) => {
