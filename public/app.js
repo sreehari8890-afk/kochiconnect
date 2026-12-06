@@ -299,6 +299,7 @@ function closeStrangerChat() {
 
 document.getElementById("openStrangerHeroBtn")?.addEventListener("click", openStrangerChat);
 document.getElementById("openStrangerAppBtn")?.addEventListener("click", openStrangerChat);
+document.getElementById("openStrangerNavBtn")?.addEventListener("click", openStrangerChat);
 document.getElementById("closeStrangerModal")?.addEventListener("click", closeStrangerChat);
 document.getElementById("stopStrangerBtn")?.addEventListener("click", closeStrangerChat);
 document.getElementById("aiBuddyBtn")?.addEventListener("click", () => {
@@ -520,10 +521,77 @@ document.getElementById("upiForm")?.addEventListener("submit", (e) => {
 });
 socket.on("host:upi_saved", () => showToast("Private UPI ID saved for payouts!"));
 
-// Caller top-up
+// Caller top-up (Live Razorpay UPI Checkout when configured, Demo fallback otherwise)
+let razorpayEnabled = false;
+fetch("/api/payments/config")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((cfg) => {
+    if (cfg && cfg.enabled) {
+      razorpayEnabled = true;
+      const noteEl = document.getElementById("walletModeNote");
+      if (noteEl) noteEl.textContent = "Instant UPI, GPay, PhonePe & Card Top-up via Razorpay";
+    }
+  })
+  .catch(() => {});
+
 document.querySelectorAll(".topup-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    socket.emit("wallet:topup", { amount: Number(btn.dataset.amount) });
+  btn.addEventListener("click", async () => {
+    const amount = Number(btn.dataset.amount);
+    if (!razorpayEnabled) {
+      socket.emit("wallet:topup", { amount });
+      return;
+    }
+    if (!window.Razorpay) {
+      showToast("Razorpay checkout is loading. Please try again.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/payments/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: verifiedPhone,
+          sessionToken: verifiedToken,
+          amount,
+        }),
+      });
+      const order = await res.json();
+      if (!res.ok) {
+        showToast(order.error || "Could not start payment.");
+        return;
+      }
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "KochiConnect ♥",
+        description: `₹${amount} Wallet Coin Pack`,
+        order_id: order.orderId,
+        prefill: {
+          name: currentUser?.name || "",
+          contact: verifiedPhone ? `+91${verifiedPhone}` : "",
+        },
+        theme: { color: "#e56b8b" },
+        handler: async (response) => {
+          const vRes = await fetch("/api/payments/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              phone: verifiedPhone,
+              sessionToken: verifiedToken,
+              ...response,
+            }),
+          });
+          const vData = await vRes.json();
+          if (!vRes.ok) {
+            showToast(vData.error || "Payment verification failed.");
+          }
+        },
+      });
+      rzp.open();
+    } catch {
+      showToast("Network error starting UPI payment.");
+    }
   });
 });
 

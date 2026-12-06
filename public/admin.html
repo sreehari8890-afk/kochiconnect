@@ -3,44 +3,196 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0a18" />
   <title>KochiConnect — Admin Dashboard</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    :root { --bg: #090714; --card: #141028; --border: rgba(168,85,247,0.28); --text: #f8fafc; --muted: #a1a1aa; --pink: #ec4899; --green: #10b981; }
+    :root {
+      --bg: #0b0816;
+      --glass: rgba(255, 255, 255, 0.048);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-rose: rgba(242, 139, 146, 0.34);
+      --text: #f8fafc;
+      --text-soft: #cbd5e1;
+      --muted: #94a3b8;
+      --rose: #f29a8f;
+      --green: #10b981;
+      --danger: #f87171;
+      --rose-grad: linear-gradient(135deg, #f4b29c 0%, #e7788e 55%, #cf527f 100%);
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px 16px 60px; }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .stat-num { font-size: 1.8rem; font-weight: 800; margin-top: 6px; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    input, select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #090714; color: #fff; }
-    .btn { padding: 10px 16px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; color: #fff; background: linear-gradient(135deg, #a855f7, #ec4899); }
-    .btn-green { background: var(--green); padding: 7px 12px; font-size: 0.8rem; }
-    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #1a1233 0%, #0b0816 58%, #080611 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 64px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 20px;
+      border-radius: 18px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      margin-bottom: 22px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    .brand-mark {
+      font-family: "Playfair Display", Georgia, serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+    }
+    .brand-heart { color: var(--rose); }
+    .brand-tag {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(242, 154, 143, 0.12);
+      border: 1px solid var(--border-rose);
+      color: #ffd7d1;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .back-link {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: background 0.2s ease;
+    }
+    .back-link:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      margin-bottom: 18px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 46px rgba(4, 2, 12, 0.45);
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      font-family: "Playfair Display", Georgia, serif;
+      font-size: 1.35rem;
+      color: #fff;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .stat-num {
+      font-size: 2rem;
+      font-weight: 800;
+      margin-top: 8px;
+      letter-spacing: -0.02em;
+    }
+    .muted { color: var(--muted); font-size: 0.88rem; margin: 0; }
+    input, select {
+      padding: 11px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(9, 7, 20, 0.85);
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--rose); }
+    .btn {
+      padding: 11px 20px;
+      border: 1px solid rgba(255, 224, 218, 0.35);
+      border-radius: 999px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.88rem;
+      cursor: pointer;
+      color: #160a14;
+      background: var(--rose-grad);
+      box-shadow: 0 10px 26px rgba(229, 107, 139, 0.28);
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.04); }
+    .btn-green {
+      background: var(--green);
+      border-color: rgba(110, 231, 183, 0.4);
+      color: #052e16;
+      box-shadow: none;
+      padding: 7px 14px;
+      font-size: 0.78rem;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 560px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+    th {
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    code {
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #ffd7d1;
+      font-size: 0.84rem;
+    }
     .hidden { display: none !important; }
-    a { color: #f5d0fe; text-decoration: none; font-weight: 600; }
+    .err-msg { color: var(--danger); font-size: 0.85rem; margin-top: 10px; min-height: 18px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="head">
-      <h2>KochiConnect &hearts; Admin</h2>
-      <a href="/">&larr; Back to Website</a>
-    </div>
+    <header class="head">
+      <div class="brand">
+        <span class="brand-mark">KC</span>
+        <span class="brand-heart">&hearts;</span>
+        <span>KochiConnect</span>
+        <span class="brand-tag">Admin</span>
+      </div>
+      <a href="/" class="back-link">&larr; Back to Website</a>
+    </header>
 
-    <div id="loginBox" class="card" style="max-width:380px;">
+    <div id="loginBox" class="card" style="max-width:420px;margin:40px auto;">
       <h3>Admin Sign In</h3>
-      <p class="muted">Default demo PIN is <strong>1234</strong></p>
-      <form id="adminLoginForm" style="display:flex;gap:10px;margin-top:12px;">
+      <p class="muted">Enter your Admin PIN (configured via <code>ADMIN_PIN</code>, local demo default <code>1234</code>).</p>
+      <form id="adminLoginForm" style="display:flex;gap:10px;margin-top:16px;">
         <input id="pinInput" type="password" placeholder="Enter PIN" required style="flex:1;" />
         <button type="submit" class="btn">Unlock</button>
       </form>
-      <p id="loginErr" class="muted" style="color:#f87171;margin-top:8px;"></p>
+      <p id="loginErr" class="err-msg"></p>
     </div>
 
     <div id="dashBox" class="hidden">
@@ -55,13 +207,13 @@
         </div>
         <div class="card">
           <div class="muted">Total Host Share (40%)</div>
-          <div class="stat-num" style="color:#f9a8d4;" id="hostShare">₹0.00</div>
+          <div class="stat-num" style="color:#f4b29c;" id="hostShare">₹0.00</div>
         </div>
       </div>
 
       <div class="card">
         <h3>Add New Friend / Host</h3>
-        <p class="muted">Create a private Host Invite Code so only your approved friends can enter as Hosts.</p>
+        <p class="muted">Create a private Host Invite Code so only approved friends can enter via <code>/?host=1</code>.</p>
         <form id="addHostForm" class="form-row">
           <input id="newCode" type="text" placeholder="Invite Code (e.g. KOCHI-PRIYA)" required />
           <input id="newName" type="text" placeholder="Stage Name (e.g. Priya)" required />
@@ -72,39 +224,64 @@
           <input id="newRate" type="number" min="5" max="100" value="10" placeholder="₹/min" />
           <button type="submit" class="btn">Create Host</button>
         </form>
+        <p id="hostFormErr" class="err-msg"></p>
       </div>
 
       <div class="card">
         <h3>Hosts &amp; Payouts</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Stage Name</th>
-              <th>Invite Code</th>
-              <th>Rate</th>
-              <th>Private UPI ID</th>
-              <th>Unpaid (₹)</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="hostsTable"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Stage Name</th>
+                <th>Invite Code</th>
+                <th>Rate</th>
+                <th>Private UPI ID</th>
+                <th>Unpaid (₹)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="hostsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Recent Paid Calls</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Caller</th><th>Host</th><th>Duration</th><th>Charged</th><th>Host 40%</th><th>Ended</th></tr>
+            </thead>
+            <tbody id="callsTable"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="card">
         <h3>Safety Reports</h3>
-        <table>
-          <thead>
-            <tr><th>Reporter</th><th>Reported</th><th>Reason</th><th>Time</th></tr>
-          </thead>
-          <tbody id="reportsTable"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Reporter</th><th>Reported</th><th>Reason</th><th>Time</th></tr>
+            </thead>
+            <tbody id="reportsTable"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     let adminPin = "";
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     async function loadOverview() {
       const res = await fetch("/api/admin/overview", { headers: { "x-admin-pin": adminPin } });
@@ -123,19 +300,32 @@
         const unpaid = Math.max(0, h.totalEarned - h.totalPaid);
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><strong>${h.displayName}</strong></td>
-          <td><code>${h.code}</code></td>
-          <td>₹${h.ratePerMin}/min</td>
-          <td>${h.upiId || "<span class='muted'>Not added yet</span>"}</td>
+          <td><strong>${escapeHtml(h.displayName)}</strong></td>
+          <td><code>${escapeHtml(h.code)}</code></td>
+          <td>₹${Number(h.ratePerMin)}/min</td>
+          <td>${h.upiId ? escapeHtml(h.upiId) : "<span class='muted'>Not added yet</span>"}</td>
           <td><strong>₹${unpaid.toFixed(2)}</strong></td>
-          <td>${unpaid > 0 ? `<button class="btn btn-green" onclick="markPaid('${h.code}')">Mark Paid</button>` : "<span class='muted'>Settled</span>"}</td>
+          <td>${unpaid > 0 ? `<button class="btn btn-green" onclick="markPaid('${escapeHtml(h.code)}')">Mark Paid</button>` : "<span class='muted'>Settled</span>"}</td>
         `;
         tbody.appendChild(tr);
       });
 
+      const cbody = document.getElementById("callsTable");
+      cbody.innerHTML = data.calls && data.calls.length
+        ? data.calls.map((c) => `
+            <tr>
+              <td>${escapeHtml(c.callerName)}</td>
+              <td>${escapeHtml(c.hostName)}</td>
+              <td>${Math.floor(c.durationSec / 60)}m ${c.durationSec % 60}s</td>
+              <td>₹${Number(c.totalCharged).toFixed(2)}</td>
+              <td style="color:#f4b29c;">₹${Number(c.hostEarned).toFixed(2)}</td>
+              <td class="muted">${new Date(c.endedAt).toLocaleString()}</td>
+            </tr>`).join("")
+        : `<tr><td colspan="6" class="muted">No completed calls recorded yet.</td></tr>`;
+
       const rbody = document.getElementById("reportsTable");
       rbody.innerHTML = data.reports.length
-        ? data.reports.map((r) => `<tr><td>${r.reporterName}</td><td>${r.reportedName}</td><td>${r.reason}</td><td class="muted">${new Date(r.createdAt).toLocaleString()}</td></tr>`).join("")
+        ? data.reports.map((r) => `<tr><td>${escapeHtml(r.reporterName)}</td><td>${escapeHtml(r.reportedName)}</td><td>${escapeHtml(r.reason)}</td><td class="muted">${new Date(r.createdAt).toLocaleString()}</td></tr>`).join("")
         : `<tr><td colspan="4" class="muted">No safety reports yet.</td></tr>`;
       return true;
     }
@@ -150,14 +340,17 @@
 
     document.getElementById("adminLoginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      document.getElementById("loginErr").textContent = "";
       adminPin = document.getElementById("pinInput").value.trim();
       const ok = await loadOverview();
-      if (!ok) document.getElementById("loginErr").textContent = "Wrong PIN. Try 1234.";
+      if (!ok) document.getElementById("loginErr").textContent = "Wrong PIN. Check ADMIN_PIN or try local default 1234.";
     });
 
     document.getElementById("addHostForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await fetch("/api/admin/hosts", {
+      const errEl = document.getElementById("hostFormErr");
+      errEl.textContent = "";
+      const res = await fetch("/api/admin/hosts", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-admin-pin": adminPin },
         body: JSON.stringify({
@@ -167,6 +360,11 @@
           ratePerMin: document.getElementById("newRate").value,
         }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        errEl.textContent = data.error || "Could not create host.";
+        return;
+      }
       e.target.reset();
       loadOverview();
     });

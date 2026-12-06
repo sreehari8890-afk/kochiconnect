@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#b9c7ff" />
+  <meta name="theme-color" content="#0d0a18" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>KochiConnect — Where Hearts Meet.</title>
   <meta name="google-site-verification" content="wFW4kZYOfJsYM-nyWTHcJB-sOp5CLqGKxP7ajkGEMQA" />
@@ -17,207 +17,255 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Chilanka&family=Gayathri:wght@400;700&family=Playfair+Display:ital,wght@0,800;0,900;1,800;1,900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Gayathri:wght@400;700&family=Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
-<body class="pop-landing">
-  <!-- White-Screen Logo Splash Animation -->
+<body class="twilight-theme">
+  <!-- Twilight Velvet Splash Intro -->
   <div id="splashScreen" class="splash-screen" aria-hidden="true">
     <div class="splash-inner">
-      <img src="/icon.svg" alt="KochiConnect" class="splash-logo" />
-      <div class="splash-title">KochiConnect <span>&hearts;</span></div>
-      <div class="splash-sub">Where Hearts Meet.</div>
+      <div class="splash-badge">KC <span>&hearts;</span></div>
+      <div class="splash-title">Kochi<span>Connect</span> &hearts;</div>
+      <div class="splash-sub">Where Hearts Meet</div>
     </div>
   </div>
 
-  <!-- 1. OkCupid-Inspired Pop Editorial Landing Page -->
+  <!-- 1. Premium Twilight Editorial Landing Page -->
   <div id="setupView">
     <div class="pop-hero-bg" id="popHeroBg">
-      <!-- Live Floating Bokeh / Heart Particles -->
+      <!-- Ambient Twilight Halo Orbs -->
+      <div class="hero-ambient" aria-hidden="true">
+        <span class="orb orb-rose"></span>
+        <span class="orb orb-amber"></span>
+        <span class="orb orb-violet"></span>
+      </div>
       <div class="hero-particles" aria-hidden="true">
         <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
-      <header class="pop-nav">
-        <div class="pop-brand">
-          <img src="/icon.svg" alt="KC Heart Logo" class="brand-icon" />
-          <span class="pop-logo-text">KochiConnect <span class="heart-accent">&hearts;</span></span>
-        </div>
-        <div class="pop-nav-right">
-          <button type="button" id="musicToggleBtn" class="pop-outline-btn music-btn" aria-label="Toggle background music">🎵 Vibe Music</button>
-          <button id="installAppBtn" class="pop-outline-btn hidden">Install App</button>
-          <span class="pop-nav-hint">Ready to talk?</span>
-          <button type="button" id="openJoinTopBtn" class="pop-outline-btn">Sign in</button>
-        </div>
-      </header>
 
+      <!-- Frosted Glass Floating Header -->
+      <div class="pop-nav-wrap">
+        <header class="pop-nav">
+          <div class="pop-brand">
+            <span class="brand-mark">KC</span>
+            <span class="brand-heart">&hearts;</span>
+            <span class="pop-logo-text">KochiConnect</span>
+          </div>
+          <div class="pop-nav-right">
+            <button type="button" id="musicToggleBtn" class="glass-pill-btn music-btn" aria-label="Toggle background music">🎵 Vibe Music</button>
+            <button id="installAppBtn" class="glass-pill-btn hidden">Install App</button>
+            <button type="button" id="openJoinTopBtn" class="nav-signin-btn">Sign in</button>
+          </div>
+        </header>
+      </div>
+
+      <!-- Hero Section -->
       <section class="pop-hero">
         <div class="pop-hero-left">
           <div class="ck-title-card">
-            <img src="/icon.svg" alt="KC" class="ck-card-icon" />
-            <span class="ml-font">KC &hearts; കൊച്ചിയുടെ സ്വന്തം വോയിസ് &amp; ചാറ്റ് ക്ലബ്</span>
+            <span class="pulse-dot"></span>
+            <span>KOCHI'S PRIVATE VOICE &amp; CHAT CLUB</span>
           </div>
+
           <h1 class="pop-headline kochi-title-stack">
-            <span class="kochi-word">KOCHI</span>
-            <span class="connect-script">Connect <span class="headline-heart">&hearts;</span></span>
+            <span class="kochi-word">Kochi</span><span class="connect-script">Connect</span>
+            <span class="headline-heart">&hearts;</span>
           </h1>
-          <p class="where-hearts-meet">&mdash; Where Hearts Meet &bull; <span class="ml-font">ഹൃദയങ്ങൾ ഒന്നാകുന്നിടം</span> &mdash;</p>
-          <p class="hand-note ml-cute">മനസ്സ് തുറന്ന് സംസാരിക്കാം, കൊച്ചിയുടെ സ്വന്തം ക്ലബിൽ ✨</p>
+
+          <p class="where-hearts-meet">
+            Where Hearts Meet &bull; <span class="ml-font">ഹൃദയങ്ങൾ ഒന്നാകുന്നിടം</span>
+          </p>
+
           <p class="pop-copy kochi-copy">
-            KochiConnect is the 1-on-1 audio &amp; chat platform that connects you with verified hosts right here in Kerala.
-            <span class="ml-font">വിശ്വസ്തരായ സുഹൃത്തുക്കളോട് ഇപ്പോൾ തന്നെ സംസാരിക്കാം!</span>
+            Private 1-on-1 audio &amp; chat with verified hosts in Kerala.
+            Real voices, warm late-night conversations — starting at <strong>₹5/min</strong> via UPI.
           </p>
-          <p class="pop-terms kochi-terms">
-            18+ Safe Kochi Community &bull; Pay per minute starting at ₹5/min via UPI.
-          </p>
+
           <div class="hero-cta-row">
-            <button type="button" id="openJoinHeroBtn" class="pop-black-btn shine-btn">
-              JOIN KOCHICONNECT &hearts;
+            <button type="button" id="openJoinHeroBtn" class="rose-cta-btn shine-btn">
+              Join KochiConnect &hearts;
             </button>
-            <button type="button" id="openStrangerHeroBtn" class="pop-white-btn ml-font">
-              അപരിചിതരോട് ചാറ്റ് (FREE)
+            <button type="button" id="openStrangerHeroBtn" class="glass-cta-btn">
+              Try Free Stranger Chat
             </button>
           </div>
+
           <div class="pop-get-app">
-            <span>GET THE APP</span>
-            <small>Works on Android, iPhone &amp; Desktop</small>
+            <span>18+ SAFE KOCHI COMMUNITY</span>
+            <small>Works seamlessly on iPhone, Android &amp; Desktop</small>
           </div>
         </div>
 
         <div class="hero-right">
-          <div class="pop-photo-card clickable-photo" data-popup-title="Kochi's Favorite Voice Club ♥" data-popup-sub="Real people, real laughter — 100% private 1-on-1 audio & chat." data-popup-img="/images/hero-audio.jpg" data-popup-rate="From ₹5/min">
-            <img src="/images/hero-audio.jpg" alt="Connect Kochi live audio" class="pop-hero-img" />
-            <div class="pop-float-tag">● 120+ Kochi Hosts Online</div>
-            <div class="pop-zoom-hint">Tap to preview ↗</div>
+          <div class="hero-card-halo" aria-hidden="true"></div>
+          <div class="pop-photo-card clickable-photo"
+               data-popup-title="Kochi's Favorite Voice Club ♥"
+               data-popup-sub="Real people, real laughter — 100% private 1-on-1 audio & chat under the Kochi twilight."
+               data-popup-img="/images/buddy-balcony.jpg"
+               data-popup-rate="From ₹5/min">
+            <img src="/images/buddy-balcony.jpg" alt="Kochi twilight audio conversation" class="pop-hero-img" />
+            <div class="hero-img-vignette"></div>
+            <div class="pop-float-tag">
+              <span class="live-emerald-dot"></span>
+              <span>120+ Hosts Online in Kochi</span>
+            </div>
+            <div class="hero-waveform-card" aria-hidden="true">
+              <div class="eq-bars">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
     </div>
 
-    <!-- Featured Hosts Section -->
+    <!-- Popular Hosts Online Section -->
     <section class="pop-section pop-hosts-section">
-      <!-- Decorative Floral Edge Accents -->
-      <svg class="floral-corner floral-tl" viewBox="0 0 140 140" aria-hidden="true">
-        <g opacity="0.9">
-          <circle cx="34" cy="34" r="14" fill="#ffc6ec" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="18" cy="22" r="10" fill="#ec4899" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="48" cy="18" r="10" fill="#a855f7" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="20" cy="48" r="10" fill="#a855f7" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="34" cy="34" r="6" fill="#fde047" stroke="#0a0a0a" stroke-width="1.5" />
-          <path d="M58 34c16-10 34-8 46 4-14 8-30 8-46-4z" fill="#10b981" stroke="#0a0a0a" stroke-width="2" />
-          <path d="M34 58c-10 16-8 34 4 46 8-14 8-30-4-46z" fill="#10b981" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="72" cy="16" r="7" fill="#fbcfe8" stroke="#0a0a0a" stroke-width="1.5" />
-          <circle cx="16" cy="74" r="7" fill="#fbcfe8" stroke="#0a0a0a" stroke-width="1.5" />
-        </g>
-      </svg>
-      <svg class="floral-corner floral-br" viewBox="0 0 140 140" aria-hidden="true">
-        <g opacity="0.9">
-          <circle cx="106" cy="106" r="14" fill="#ffc6ec" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="122" cy="92" r="10" fill="#ec4899" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="92" cy="122" r="10" fill="#a855f7" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="122" cy="120" r="10" fill="#a855f7" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="106" cy="106" r="6" fill="#fde047" stroke="#0a0a0a" stroke-width="1.5" />
-          <path d="M82 106c-16 10-34 8-46-4 14-8 30-8 46 4z" fill="#10b981" stroke="#0a0a0a" stroke-width="2" />
-          <path d="M106 82c10-16 8-34-4-46-8 14-8 30 4 46z" fill="#10b981" stroke="#0a0a0a" stroke-width="2" />
-          <circle cx="68" cy="124" r="7" fill="#fbcfe8" stroke="#0a0a0a" stroke-width="1.5" />
-          <circle cx="124" cy="66" r="7" fill="#fbcfe8" stroke="#0a0a0a" stroke-width="1.5" />
-        </g>
-      </svg>
       <div class="pop-container">
         <div class="pop-section-head">
-          <h2>POPULAR HOSTS ONLINE</h2>
-          <span class="pop-sub">Click Join to call anyone live</span>
+          <div>
+            <span class="section-kicker">VERIFIED KOCHI CREATORS</span>
+            <h2>Popular Hosts Online</h2>
+          </div>
+          <span class="pop-sub">Tap any host to preview &amp; connect live</span>
         </div>
+
         <div class="pop-hosts-grid">
-          <div class="pop-host-card clickable-photo" data-popup-title="Ananya, 24 • Fort Kochi" data-popup-sub="Malayalam & English • Loves indie music, chai & late-night stories." data-popup-img="/images/host-1.jpg" data-popup-rate="₹10 / min">
-            <img src="/images/host-1.jpg" alt="Ananya" class="pop-host-img" />
+          <article class="pop-host-card clickable-photo"
+                   data-popup-title="Ananya, 24 • Fort Kochi"
+                   data-popup-sub="Malayalam & English • Loves indie music, chai & late-night stories."
+                   data-popup-img="/images/host-1.jpg"
+                   data-popup-rate="₹10 / min">
+            <div class="host-card-media">
+              <img src="/images/host-1.jpg" alt="Ananya" class="pop-host-img" />
+              <div class="host-media-overlay"></div>
+              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="pop-rating">★ 4.9</span>
+            </div>
             <div class="pop-host-body">
               <div class="pop-host-top">
                 <strong>Ananya, 24</strong>
-                <span class="pop-rating">★ 4.9</span>
+                <span class="host-loc">Fort Kochi</span>
               </div>
               <p>Malayalam &bull; English &bull; Music &amp; Chill</p>
               <div class="pop-host-foot">
                 <span class="pop-price">₹10 / min</span>
-                <span class="pop-online">● Tap to Preview</span>
+                <span class="pop-online-pill">Connect ↗</span>
               </div>
             </div>
-          </div>
+          </article>
 
-          <div class="pop-host-card clickable-photo" data-popup-title="Meera, 25 • Panampilly Nagar" data-popup-sub="Malayalam & English • Warm listener for stress-free cozy conversations." data-popup-img="/images/host-girl-2.jpg" data-popup-rate="₹10 / min">
-            <img src="/images/host-girl-2.jpg" alt="Meera" class="pop-host-img" />
+          <article class="pop-host-card clickable-photo"
+                   data-popup-title="Meera, 25 • Panampilly Nagar"
+                   data-popup-sub="Malayalam & English • Warm listener for stress-free cozy conversations."
+                   data-popup-img="/images/host-girl-2.jpg"
+                   data-popup-rate="₹10 / min">
+            <div class="host-card-media">
+              <img src="/images/host-girl-2.jpg" alt="Meera" class="pop-host-img" />
+              <div class="host-media-overlay"></div>
+              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="pop-rating">★ 4.9</span>
+            </div>
             <div class="pop-host-body">
               <div class="pop-host-top">
                 <strong>Meera, 25</strong>
-                <span class="pop-rating">★ 4.9</span>
+                <span class="host-loc">Panampilly Nagar</span>
               </div>
               <p>Malayalam &bull; English &bull; Cozy Late Night</p>
               <div class="pop-host-foot">
                 <span class="pop-price">₹10 / min</span>
-                <span class="pop-online">● Tap to Preview</span>
+                <span class="pop-online-pill">Connect ↗</span>
               </div>
             </div>
-          </div>
+          </article>
 
-          <div class="pop-host-card clickable-photo" data-popup-title="Rohan, 26 • Kakkanad" data-popup-sub="Malayalam & English • Movies, Infopark life & chill late-night banter." data-popup-img="/images/host-2.jpg" data-popup-rate="₹12 / min">
-            <img src="/images/host-2.jpg" alt="Rohan" class="pop-host-img" />
+          <article class="pop-host-card clickable-photo"
+                   data-popup-title="Rohan, 26 • Kakkanad"
+                   data-popup-sub="Malayalam & English • Movies, Infopark life & chill late-night banter."
+                   data-popup-img="/images/host-2.jpg"
+                   data-popup-rate="₹12 / min">
+            <div class="host-card-media">
+              <img src="/images/host-2.jpg" alt="Rohan" class="pop-host-img" />
+              <div class="host-media-overlay"></div>
+              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="pop-rating">★ 4.8</span>
+            </div>
             <div class="pop-host-body">
               <div class="pop-host-top">
                 <strong>Rohan, 26</strong>
-                <span class="pop-rating">★ 4.8</span>
+                <span class="host-loc">Kakkanad</span>
               </div>
               <p>Malayalam &bull; English &bull; Infopark &amp; Tech</p>
               <div class="pop-host-foot">
                 <span class="pop-price">₹12 / min</span>
-                <span class="pop-online">● Tap to Preview</span>
+                <span class="pop-online-pill">Connect ↗</span>
               </div>
             </div>
-          </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- Find Your Buddy Interactive Pop-Up Section -->
+    <!-- Find Your Buddy Interactive Editorial Grid -->
     <section class="pop-section buddy-section">
       <div class="pop-container">
         <div class="pop-section-head">
           <div>
-            <span class="buddy-kicker ml-font">അപരിചിതരിൽ നിന്ന് സുഹൃത്തുക്കളിലേക്ക് &hearts;</span>
-            <h2>FIND YOUR BUDDY &bull; <span class="ml-font">സുഹൃത്തിനെ കണ്ടെത്തൂ</span></h2>
+            <span class="section-kicker ml-font">അപരിചിതരിൽ നിന്ന് സുഹൃത്തുക്കളിലേക്ക് &hearts;</span>
+            <h2>Find Your Buddy &bull; <span class="ml-font">സുഹൃത്തിനെ കണ്ടെത്തൂ</span></h2>
           </div>
-          <span class="pop-sub">Tap any moment to pop open &amp; connect</span>
+          <span class="pop-sub">Tap any moment to preview &amp; start talking</span>
         </div>
 
         <div class="buddy-grid">
-          <div class="buddy-card buddy-featured clickable-photo" data-popup-title="Find Your Buddy Tonight ♥" data-popup-sub="രാത്രിയിൽ തനിച്ചാണോ? സംസാരിക്കാൻ കൊച്ചിയിൽ ഒരാൾ കാത്തിരിക്കുന്നു." data-popup-img="/images/buddy-alone.jpg" data-popup-rate="Instant Match">
+          <div class="buddy-card buddy-featured clickable-photo"
+               data-popup-title="Find Your Buddy Tonight ♥"
+               data-popup-sub="രാത്രിയിൽ തനിച്ചാണോ? സംസാരിക്കാൻ കൊച്ചിയിൽ ഒരാൾ കാത്തിരിക്കുന്നു."
+               data-popup-img="/images/buddy-alone.jpg"
+               data-popup-rate="Instant Match">
             <img src="/images/buddy-alone.jpg" alt="Sitting alone with headphones in Kochi" class="buddy-img" />
             <div class="buddy-overlay">
-              <span class="buddy-pill">FIND YOUR BUDDY &hearts;</span>
+              <span class="buddy-pill">INSTANT MATCH &hearts;</span>
               <strong class="ml-font">രാത്രിയിൽ തനിച്ചാണോ?</strong>
               <p class="ml-font">സംസാരിക്കാൻ കൊച്ചിയിൽ ഒരാൾ കാത്തിരിക്കുന്നു.</p>
             </div>
           </div>
 
-          <div class="buddy-card clickable-photo" data-popup-title="Balcony Twilight Talks ♥" data-popup-sub="Share your thoughts over a calm 1-on-1 voice call under the Kochi evening sky." data-popup-img="/images/buddy-balcony.jpg" data-popup-rate="From ₹10/min">
+          <div class="buddy-card clickable-photo"
+               data-popup-title="Balcony Twilight Talks ♥"
+               data-popup-sub="Share your thoughts over a calm 1-on-1 voice call under the Kochi evening sky."
+               data-popup-img="/images/buddy-balcony.jpg"
+               data-popup-rate="From ₹10/min">
             <img src="/images/buddy-balcony.jpg" alt="Twilight balcony chat" class="buddy-img" />
             <div class="buddy-overlay">
-              <span class="buddy-pill">TAP TO POP UP ↗</span>
-              <strong>Twilight talks</strong>
+              <span class="buddy-pill">CONNECT ↗</span>
+              <strong>Twilight Talks</strong>
             </div>
           </div>
 
-          <div class="buddy-card clickable-photo" data-popup-title="Marine Drive Walk & Talk ♥" data-popup-sub="Real voices, real smiles—talk with verified hosts while you unwind." data-popup-img="/images/buddy-walk.jpg" data-popup-rate="18+ Safe Audio">
+          <div class="buddy-card clickable-photo"
+               data-popup-title="Marine Drive Walk & Talk ♥"
+               data-popup-sub="Real voices, real smiles—talk with verified hosts while you unwind."
+               data-popup-img="/images/buddy-walk.jpg"
+               data-popup-rate="18+ Safe Audio">
             <img src="/images/buddy-walk.jpg" alt="Marine Drive call" class="buddy-img" />
             <div class="buddy-overlay">
-              <span class="buddy-pill">TAP TO POP UP ↗</span>
-              <strong>Walk &amp; talk</strong>
+              <span class="buddy-pill">CONNECT ↗</span>
+              <strong>Walk &amp; Talk</strong>
             </div>
           </div>
 
-          <div class="buddy-card clickable-photo" data-popup-title="Cozy Late-Night Café Vibes ♥" data-popup-sub="No awkwardness—just warm, friendly late-night audio & text chat." data-popup-img="/images/buddy-cafe.jpg" data-popup-rate="Malayalam & English">
+          <div class="buddy-card clickable-photo"
+               data-popup-title="Cozy Late-Night Café Vibes ♥"
+               data-popup-sub="No awkwardness—just warm, friendly late-night audio & text chat."
+               data-popup-img="/images/buddy-cafe.jpg"
+               data-popup-rate="Malayalam & English">
             <img src="/images/buddy-cafe.jpg" alt="Cozy cafe chat" class="buddy-img" />
             <div class="buddy-overlay">
-              <span class="buddy-pill">TAP TO POP UP ↗</span>
-              <strong>Late-night café vibes</strong>
+              <span class="buddy-pill">CONNECT ↗</span>
+              <strong>Late-Night Café Vibes</strong>
             </div>
           </div>
         </div>
@@ -225,35 +273,44 @@
     </section>
 
     <!-- How It Works -->
-    <section class="pop-section pop-pink-band">
+    <section class="pop-section pop-steps-band">
       <div class="pop-container">
-        <h2>HOW IT WORKS</h2>
+        <div class="pop-section-head">
+          <div>
+            <span class="section-kicker">SIMPLE &amp; PRIVATE</span>
+            <h2>How It Works</h2>
+          </div>
+        </div>
         <div class="pop-steps-grid">
           <div class="pop-step-card">
             <span class="pop-step-num">01</span>
             <h3>Add Coins via UPI</h3>
-            <p>Top up with ₹99, ₹299, or ₹499 packs. Only pay for the minutes you talk.</p>
+            <p>Top up with ₹99, ₹299, or ₹499 packs. Only pay for the exact minutes you talk.</p>
           </div>
           <div class="pop-step-card">
             <span class="pop-step-num">02</span>
             <h3>Pick or Random Match</h3>
-            <p>Tap Call Now for an instant random match, or choose a verified host.</p>
+            <p>Tap Call Now for an instant random match, or choose a verified Kochi host online.</p>
           </div>
           <div class="pop-step-card">
             <span class="pop-step-num">03</span>
-            <h3>Audio + Live Chat</h3>
-            <p>Enjoy private 1-on-1 voice calls with side-by-side text chat.</p>
+            <h3>HD Audio + Live Chat</h3>
+            <p>Enjoy crystal-clear IP-protected 1-on-1 voice calls with side-by-side text chat.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Safety & Legal Footer (Required for Razorpay & 18+ Compliance) -->
+    <!-- Safety & Legal Footer -->
     <footer class="pop-footer">
       <div class="pop-container pop-footer-inner">
         <div>
-          <strong>KochiConnect &hearts;</strong>
-          <p>18+ Safe SFW Social Audio &bull; Kochi, Kerala, India</p>
+          <div class="pop-brand">
+            <span class="brand-mark">KC</span>
+            <span class="brand-heart">&hearts;</span>
+            <span class="pop-logo-text">KochiConnect</span>
+          </div>
+          <p class="footer-sub">18+ Safe SFW Social Audio &bull; Kochi, Kerala, India</p>
         </div>
         <div class="pop-footer-links">
           <button type="button" class="legal-link" data-legal="terms">Terms of Service</button>
@@ -266,7 +323,7 @@
   </div>
 
   <!-- Image Preview Pop-up Modal -->
-  <div id="photoPopupModal" class="modal-backdrop hidden">
+  <div id="photoPopupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="pop-modal photo-popup-box">
       <button type="button" id="closePhotoPopup" class="close-x float-close">&times;</button>
       <img id="photoPopupImg" src="" alt="Preview" class="photo-popup-img" />
@@ -274,13 +331,13 @@
         <span id="photoPopupRate" class="pop-rating"></span>
         <h3 id="photoPopupTitle"></h3>
         <p id="photoPopupSub"></p>
-        <button type="button" id="photoPopupCallBtn" class="pop-black-btn full-btn">CALL &amp; CHAT NOW &hearts;</button>
+        <button type="button" id="photoPopupCallBtn" class="rose-cta-btn full-btn">Call &amp; Chat Now &hearts;</button>
       </div>
     </div>
   </div>
 
-  <!-- Join / Sign-In Modal (Clean Caller-Only by default; ?host=1 for Private Host Portal) -->
-  <div id="joinModal" class="modal-backdrop hidden">
+  <!-- Join / Sign-In Modal -->
+  <div id="joinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="pop-modal">
       <div class="pop-modal-head">
         <h3 id="joinModalTitle">Enter KochiConnect &hearts;</h3>
@@ -290,9 +347,9 @@
         <div id="callerFields" class="stack">
           <label class="field">
             <span>Mobile Number (+91) — Protects Your Wallet</span>
-            <div style="display:flex;gap:8px;">
-              <input id="phoneInput" type="tel" placeholder="10-digit mobile number" maxlength="12" required style="flex:1;" />
-              <button type="button" id="sendOtpBtn" class="pop-outline-btn" style="white-space:nowrap;padding:8px 12px;">Send OTP</button>
+            <div class="otp-row">
+              <input id="phoneInput" type="tel" placeholder="10-digit mobile number" maxlength="12" required />
+              <button type="button" id="sendOtpBtn" class="glass-pill-btn">Send OTP</button>
             </div>
           </label>
           <div id="otpBox" class="stack hidden">
@@ -300,7 +357,7 @@
               <span>Enter 6-Digit OTP</span>
               <input id="otpInput" type="text" inputmode="numeric" placeholder="6-digit OTP" maxlength="6" />
             </label>
-            <p id="otpHint" class="small" style="color:#7e22ce;font-weight:700;margin:0;"></p>
+            <p id="otpHint" class="small otp-hint"></p>
           </div>
           <label class="field">
             <span>Display Name</span>
@@ -326,25 +383,28 @@
             <span>Host Invite Code (from Admin)</span>
             <input id="hostCodeInput" type="text" placeholder="Demo: KOCHI-ANANYA or KOCHI-MEERA" maxlength="24" />
           </label>
-          <p class="small" style="color:#52525b;margin:0;">Your real identity &amp; UPI stay private—strangers only see your stage name.</p>
+          <p class="small muted">Your real identity &amp; UPI stay private—strangers only see your stage name.</p>
         </div>
         <label class="age-check">
           <input id="ageConfirm" type="checkbox" required checked />
           <span>I confirm I am <strong>18+</strong> and agree to the SFW Terms &amp; Safety Rules.</span>
         </label>
-        <button type="submit" class="pop-black-btn full-btn">START NOW &rarr;</button>
+        <button type="submit" class="rose-cta-btn full-btn">Start Now &rarr;</button>
       </form>
     </div>
   </div>
 
-  <!-- 2. Live App Shell (Shown after entering) -->
+  <!-- 2. Live App Shell (Matches Mobile App Reference Mockup) -->
   <div id="appShell" class="app-shell hidden">
     <header class="app-topbar">
       <div class="pop-brand">
-        <img src="/icon.svg" alt="KC Heart Logo" class="brand-icon" />
-        <span class="app-logo-text">KochiConnect <span class="heart-accent">&hearts;</span></span>
+        <span class="brand-mark">KC</span>
+        <span class="brand-heart">&hearts;</span>
+        <span class="app-logo-text">KochiConnect</span>
       </div>
-      <div id="userBadge" class="user-pill"></div>
+      <div class="app-topbar-right">
+        <div id="userBadge" class="user-pill"></div>
+      </div>
     </header>
 
     <!-- Caller App Dashboard -->
@@ -355,13 +415,20 @@
             <span class="muted small">Available Balance</span>
             <div class="balance-big" id="callerBalance">₹100.00</div>
           </div>
-          <button id="quickTopupJump" class="btn glass-btn">+ Add Coins</button>
+          <button id="quickTopupJump" class="glass-pill-btn">+ Add Coins</button>
         </div>
 
-        <div class="neon-card">
+        <div class="instant-match-card">
+          <div class="match-waveform" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span>
+          </div>
           <span class="live-tag"><span class="pulse-dot"></span> Instant Match</span>
           <h3>Call a Random Host</h3>
-          <p class="muted">Get paired in seconds with an available host.</p>
+          <p class="muted">Get paired in seconds with an available Kochi host.</p>
           <div class="random-controls">
             <select id="genderFilter" class="compact-select">
               <option value="Any">Any Gender</option>
@@ -387,7 +454,7 @@
         <div class="glass-card center-text">
           <span class="muted">Current Wallet Balance</span>
           <div class="balance-xl" id="callerBalanceBig">₹100.00</div>
-          <p class="muted small">Demo Razorpay UPI Top-up (Simulated for Phase 1)</p>
+          <p id="walletModeNote" class="muted small">Demo Razorpay UPI Top-up (Simulated until live keys are added)</p>
           <div class="pack-grid">
             <button class="pack-btn topup-btn" data-amount="99">
               <strong>+ ₹99</strong>
@@ -408,13 +475,14 @@
 
       <nav class="bottom-nav">
         <button class="nav-item active" data-tab="discover">Discover</button>
+        <button type="button" id="openStrangerNavBtn" class="nav-action">Stranger Chat</button>
         <button class="nav-item" data-tab="wallet">Wallet</button>
       </nav>
     </main>
 
     <!-- Host App Dashboard -->
     <main id="hostView" class="hidden">
-      <div class="neon-card">
+      <div class="instant-match-card">
         <div class="card-row">
           <div>
             <span class="muted small">Total Earnings (40% Share)</span>
@@ -465,37 +533,46 @@
     </div>
   </div>
 
-  <!-- Active Call + Live Chat Screen -->
+  <!-- Active Call + Live Chat Screen (Matches Right Phone Mockup) -->
   <section id="callView" class="call-screen hidden">
-    <div class="call-top">
-      <div class="call-avatar">🎧</div>
-      <h2 id="callPeerName">In Call</h2>
-      <span id="callStatus" class="live-tag">Connecting audio...</span>
+    <div class="call-topbar">
+      <span id="callStatus" class="call-status-pill"><span class="live-emerald-dot"></span> Connecting audio...</span>
       <div class="call-pills">
         <span class="stat-pill" id="callTimer">00:00</span>
         <span class="stat-pill money" id="callMoney">₹0.00</span>
+        <button id="openReportBtn" class="call-report-pill" title="Report or Block">⚑ Report</button>
       </div>
     </div>
 
-    <div class="call-actions call-actions-3">
-      <button id="muteBtn" class="btn glass-btn">Mute Mic</button>
-      <button id="openReportBtn" class="btn warn-btn">Report / Block</button>
-      <button id="endCallBtn" class="btn danger-btn">End Call</button>
+    <div class="call-top">
+      <div class="call-avatar-rings">
+        <div class="call-ring ring-outer"></div>
+        <div class="call-ring ring-inner"></div>
+        <div class="call-avatar">🎧</div>
+      </div>
+      <h2 id="callPeerName">In Call</h2>
+      <p class="muted small">Private 1-on-1 HD Audio</p>
+    </div>
+
+    <div class="call-actions">
+      <button id="muteBtn" class="call-dock-btn">Mute Mic</button>
+      <button id="endCallBtn" class="call-dock-btn end-call">End Call</button>
     </div>
 
     <audio id="remoteAudio" autoplay></audio>
 
     <div class="chat-panel">
+      <div class="chat-drawer-handle" aria-hidden="true"></div>
       <div id="chatMessages" class="chat-messages"></div>
       <form id="chatForm" class="chat-form">
-        <input id="chatInput" type="text" placeholder="Send a message..." autocomplete="off" />
+        <input id="chatInput" type="text" placeholder="Type a message..." autocomplete="off" />
         <button type="submit" class="btn neon-btn">Send</button>
       </form>
     </div>
   </section>
 
   <!-- Anonymous Stranger-to-Stranger Chat Box Modal -->
-  <div id="strangerModal" class="modal-backdrop hidden">
+  <div id="strangerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="pop-modal stranger-box">
       <div class="pop-modal-head">
         <div>
@@ -510,30 +587,30 @@
       <div id="strangerMessages" class="stranger-messages"></div>
       <form id="strangerForm" class="stranger-form">
         <input id="strangerInput" type="text" placeholder="Say hi to a random stranger..." autocomplete="off" disabled />
-        <button type="submit" id="strangerSendBtn" class="pop-black-btn stranger-send" disabled>Send</button>
+        <button type="submit" id="strangerSendBtn" class="rose-cta-btn stranger-send" disabled>Send</button>
       </form>
       <div class="stranger-actions">
-        <button type="button" id="aiBuddyBtn" class="pop-outline-btn" style="flex:1;">🤖 AI Buddy (Bot)</button>
-        <button type="button" id="nextStrangerBtn" class="pop-outline-btn" style="flex:1;">Next Stranger &rarr;</button>
+        <button type="button" id="aiBuddyBtn" class="glass-pill-btn" style="flex:1;">🤖 AI Buddy (Bot)</button>
+        <button type="button" id="nextStrangerBtn" class="glass-pill-btn" style="flex:1;">Next Stranger &rarr;</button>
         <button type="button" id="stopStrangerBtn" class="btn danger-btn">Leave</button>
       </div>
     </div>
   </div>
 
   <!-- Legal / Policy Modal -->
-  <div id="legalModal" class="modal-backdrop hidden">
+  <div id="legalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="pop-modal">
       <div class="pop-modal-head">
         <h3 id="legalTitle">Policy</h3>
         <button type="button" id="closeLegalModal" class="close-x">&times;</button>
       </div>
       <div id="legalBody" class="legal-body"></div>
-      <button type="button" id="okLegalModal" class="pop-black-btn full-btn mt-12">GOT IT</button>
+      <button type="button" id="okLegalModal" class="rose-cta-btn full-btn mt-12">Got it</button>
     </div>
   </div>
 
   <!-- Report / Block Modal (In-Call) -->
-  <div id="reportModal" class="modal-backdrop hidden">
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="pop-modal">
       <div class="pop-modal-head">
         <h3>Report or Block User</h3>
@@ -558,7 +635,7 @@
     </div>
   </div>
 
-  <!-- Always-Visible Right-Side Rotating Hook Card -->
+  <!-- Subtle Floating Right-Side Malayalam Hook -->
   <div id="floatingHook" class="floating-hook" role="region" aria-label="Quick Connect">
     <span class="hook-dot"></span>
     <span id="hookText" class="hook-text ml-font">സംസാരിക്കാൻ ആരുമില്ലേ?</span>
@@ -569,8 +646,9 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=7"></script>
+  <script src="/app.js?v=10"></script>
 </body>
 </html>
