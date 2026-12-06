@@ -18,6 +18,9 @@ const HOST_SHARE = 0.4; // 40% to host, 60% platform margin
 const BILLING_INTERVAL_MS = 10000; // Bill every 10 seconds (pro-rated from ₹/min)
 const AGORA_APP_ID = process.env.AGORA_APP_ID || "";
 const AGORA_APP_CERT = process.env.AGORA_APP_CERTIFICATE || "";
+const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || "";
+const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || "";
+const ALLOWED_TOPUP_PACKS = new Set([99, 299, 499]);
 
 let db = loadDb();
 
@@ -42,6 +45,8 @@ const users = new Map(); // socketId -> user object
 const activeCalls = new Map(); // callId -> call object
 const blockedPairs = new Set(); // "userA:userB"
 const pendingOtps = new Map(); // phone -> { otp, expiresAt }
+const pendingOrders = new Map(); // razorpayOrderId -> { phone, amount, credited }
+const creditedPaymentIds = new Set(); // razorpay_payment_id idempotency guard
 
 function normalizePhone(raw) {
   const digits = String(raw || "").replace(/\D/g, "");
@@ -113,6 +118,111 @@ app.post("/api/auth/verify-otp", (req, res) => {
     name: db.callers[phone].name,
     balance: db.callers[phone].balance,
   });
+});
+
+function isRazorpayEnabled() {
+  return Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET);
+}
+
+app.get("/api/payments/config", (req, res) => {
+  res.json({
+    enabled: isRazorpayEnabled(),
+    keyId: isRazorpayEnabled() ? RAZORPAY_KEY_ID : null,
+  });
+});
+
+app.post("/api/payments/create-order", async (req, res) => {
+  if (!isRazorpayEnabled()) {
+    return res.status(400).json({ error: "Razorpay keys not configured.", mode: "demo" });
+  }
+  const phone = normalizePhone(req.body.phone);
+  const sessionToken = String(req.body.sessionToken || "");
+  const amount = Number(req.body.amount);
+  const callerRecord = phone ? db.callers[phone] : null;
+  if (!callerRecord || !sessionToken || callerRecord.sessionToken !== sessionToken) {
+    return res.status(401).json({ error: "Session expired. Please sign in again." });
+  }
+  if (!ALLOWED_TOPUP_PACKS.has(amount)) {
+    return res.status(400).json({ error: "Invalid coin pack amount." });
+  }
+
+  try {
+    const authHeader = Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString("base64");
+    const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        amount: amount * 100,
+        currency: "INR",
+        receipt: `kc_${phone.slice(-4)}_${Date.now()}`,
+        notes: { phone, packAmount: String(amount) },
+      }),
+    });
+    const order = await rzpRes.json();
+    if (!rzpRes.ok || !order.id) {
+      return res.status(502).json({ error: order?.error?.description || "Failed to create Razorpay order." });
+    }
+    pendingOrders.set(order.id, { phone, amount, credited: false });
+    return res.json({
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      keyId: RAZORPAY_KEY_ID,
+    });
+  } catch (err) {
+    return res.status(502).json({ error: "Payment gateway unreachable. Try again." });
+  }
+});
+
+app.post("/api/payments/verify", (req, res) => {
+  if (!isRazorpayEnabled()) {
+    return res.status(400).json({ error: "Razorpay keys not configured." });
+  }
+  const phone = normalizePhone(req.body.phone);
+  const sessionToken = String(req.body.sessionToken || "");
+  const callerRecord = phone ? db.callers[phone] : null;
+  if (!callerRecord || !sessionToken || callerRecord.sessionToken !== sessionToken) {
+    return res.status(401).json({ error: "Session expired." });
+  }
+
+  const orderId = String(req.body.razorpay_order_id || "");
+  const paymentId = String(req.body.razorpay_payment_id || "");
+  const signature = String(req.body.razorpay_signature || "");
+  const order = pendingOrders.get(orderId);
+  if (!order || order.phone !== phone || !paymentId || !signature) {
+    return res.status(400).json({ error: "Invalid payment verification payload." });
+  }
+  if (order.credited || creditedPaymentIds.has(paymentId)) {
+    return res.json({ ok: true, balance: callerRecord.balance });
+  }
+
+  const expectedSig = crypto
+    .createHmac("sha256", RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest("hex");
+
+  const sigBuf = Buffer.from(signature, "utf8");
+  const expBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return res.status(400).json({ error: "Payment signature verification failed." });
+  }
+
+  order.credited = true;
+  creditedPaymentIds.add(paymentId);
+  callerRecord.balance = Number((callerRecord.balance + order.amount).toFixed(2));
+  saveDb(db);
+
+  for (const user of users.values()) {
+    if (user.role === "caller" && user.callerKey === phone) {
+      user.balance = callerRecord.balance;
+      io.to(user.id).emit("wallet:updated", { balance: user.balance });
+    }
+  }
+
+  return res.json({ ok: true, balance: callerRecord.balance });
 });
 
 // Anonymous Stranger-to-Stranger Text Chat Queue + Transparent Free AI Buddy Fallback
@@ -427,10 +537,14 @@ io.on("connection", (socket) => {
   });
 
   socket.on("wallet:topup", ({ amount }) => {
+    if (isRazorpayEnabled()) {
+      socket.emit("call:error", { message: "Use UPI Checkout to top up your wallet." });
+      return;
+    }
     const user = users.get(socket.id);
     if (!user || user.role !== "caller") return;
     const validAmount = Number(amount);
-    if (!Number.isFinite(validAmount) || validAmount <= 0) return;
+    if (!ALLOWED_TOPUP_PACKS.has(validAmount)) return;
 
     user.balance = Number((user.balance + validAmount).toFixed(2));
     if (user.callerKey && db.callers[user.callerKey]) {

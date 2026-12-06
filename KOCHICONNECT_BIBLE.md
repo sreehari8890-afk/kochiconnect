@@ -1,65 +1,72 @@
-# KochiConnect ♥ — Project Bible
+# KochiConnect ♥ — Complete Master Bible
 
-**Tagline:** *Where Hearts Meet.*  
-**Focus:** 18+ Safe SFW 1-on-1 Paid Audio & Live Chat Platform (Kochi, Kerala)
-
----
-
-## 1. How the Business Model Works
-- **Callers (Strangers):** Sign in with a display name, get ₹100 free demo credits (or top up ₹99 / ₹299 / ₹499 packs), and call either a **Random Available Host** or pick a specific online host.
-- **Hosts (Your Friends):** Enter using a private **Host Invite Code** created by you. Strangers only see her **stage name**—her real identity and UPI ID stay private.
-- **Revenue Split:** Callers pay per minute (e.g., `₹10/min`, billed every 10 seconds).
-  - **40%** goes to the Host's earnings.
-  - **60%** is your Platform margin.
+**Tagline:** *Where Hearts Meet • ഹൃദയങ്ങൾ ഒന്നാകുന്നിടം*  
+**Public Website:** https://kochiconnect.onrender.com  
+**Private Host Portal (for your friends):** https://kochiconnect.onrender.com/?host=1  
+**Admin Dashboard:** https://kochiconnect.onrender.com/admin.html  
+**Admin Secret PIN:** `kochi9090` *(stored in Render Environment Variables as `ADMIN_PIN`)*
 
 ---
 
-## 2. Quick Access & Passwords (Local Testing)
-- **Website URL:** `http://localhost:3000`
-- **Admin Dashboard URL:** `http://localhost:3000/admin.html`
-- **Default Admin PIN:** `1234` *(Set `ADMIN_PIN` environment variable when publishing online!)*
-- **Pre-loaded Demo Host Invite Codes:**
-  - `KOCHI-ANANYA` (Ananya, Female, ₹10/min)
-  - `KOCHI-MEERA` (Meera, Female, ₹10/min)
-
----
-
-## 3. How to Start & Stop on Your Laptop
-1. Open PowerShell or Terminal in:  
-   `C:\Users\SREEHARI\.gemini\antigravity\scratch\voice-connect-mvp`
-2. Run:
-   ```bash
-   npm start
-   ```
-3. Open `http://localhost:3000` in your browser (open 2 tabs—one Caller, one Host—to test live calls).
-4. Press `Ctrl + C` in the terminal to stop the server.
-
----
-
-## 4. Project File Map
-| File | What It Does |
+## 1. Live Accounts & Cloud Infrastructure (All ₹0 Free Tier)
+| Service | Details & Links |
 | :--- | :--- |
-| `server.js` | Main Node.js + Express + Socket.io server (matching, WebRTC signaling, 10s billing ticks, Report/Block, Admin API) |
-| `db.js` | Persistent JSON database helper (saves to `db.json`) |
-| `db.json` | Auto-created database file storing hosts, caller balances, call logs, and safety reports |
-| `public/index.html` | Main landing page + Join modal + Caller/Host dashboards + Call & Chat screens + 18+ Legal modals |
-| `public/styles.css` | Kerala twilight hero styling, OkCupid-style pop cards, floral edges, floating right-side hook, and dark-neon app UI |
-| `public/app.js` | Frontend logic (WebRTC audio, Socket.io chat, rotating hook, photo pop-ups, host UPI save, report/block) |
-| `public/admin.html` | Admin Dashboard (total revenue, 60%/40% split, create Host Invite Codes, view private UPIs, mark payouts paid, view reports) |
-| `public/manifest.json` & `public/sw.js` | PWA config so users can install KochiConnect on their phone home screen |
-| `public/icon.svg` | Main `KC ♥` heart logo |
-| `public/images/` | Custom visuals (`kochi-banner.png`, `hero-audio.jpg`, `host-1.jpg`, `host-girl-2.jpg`, `host-2.jpg`) |
+| **Live Web Hosting (Render)** | `https://kochiconnect.onrender.com` (Dashboard: `https://dashboard.render.com/web/srv-dc8jla6i0phs73ctgmbg`) |
+| **Source Code (GitHub)** | `https://github.com/sreehari8890-afk/kochiconnect` (`sreehari8890-afk`, auto-deploys to Render on every commit to `main`) |
+| **Permanent Database (Supabase)** | Project `kochiconnect` (`vojxgbcqfyxygmrvizjj`), Region: **Mumbai (`ap-south-1`)**, Table: `kochiconnect_state` |
+| **HD Audio (Agora)** | Project `kochiconnect` (`FQeDm8GXb`), **10,000 free mins/month**, IP-protected RTC tokens |
+| **Google Search Console** | Verified via HTML tag + `/sitemap.xml` submitted (`Success`) |
+| **Local Project Folder** | `C:\Users\SREEHARI\.gemini\antigravity\scratch\voice-connect-mvp` |
+
+### Render Environment Variables Configured
+- `ADMIN_PIN` = `kochi9090`
+- `SUPABASE_URL` = `https://vojxgbcqfyxygmrvizjj.supabase.co`
+- `SUPABASE_SERVICE_KEY` = *(configured in Render)*
+- `AGORA_APP_ID` = `2eb9858365874f51a2cfef736ef7440e`
+- `AGORA_APP_CERTIFICATE` = *(configured in Render)*
+- *(Optional future keys)*: `FAST2SMS_API_KEY` (real SMS OTPs), `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET` (real UPI payments)
 
 ---
 
-## 5. Safety & Razorpay Readiness
-- **In-Call Report / Block:** Instantly ends the call, logs the report to `/admin.html`, and blocks that caller/host pair from matching again.
-- **18+ Gate & Policies:** Footer includes Terms of Service, Privacy Policy, Refund Policy, and 18+ Safety & Grievance modals.
+## 2. How Every User Type Enters & Uses KochiConnect ♥
+1. **Normal Callers (`https://kochiconnect.onrender.com`):**
+   - See a clean user-only signup (no confusing Caller/Host tabs).
+   - Verify their **10-digit mobile number with OTP** (Demo OTP works immediately; add `FAST2SMS_API_KEY` in Render for live SMS), enter Display Name & Gender, confirm 18+, and start with **₹100 demo balance** tied permanently to their phone number.
+   - Can call a **Random Available Host**, pick an online host, or use **Free Anonymous Stranger Text Chat**.
+2. **Your Friend Hosts (`https://kochiconnect.onrender.com/?host=1`):**
+   - Share this private link only with friends you approve.
+   - Opens the **Host Portal ♥** automatically; she enters her **Host Invite Code** (e.g. `KOCHI-ANANYA`, `KOCHI-MEERA`, or codes you create in `/admin.html`).
+   - Strangers **only see her stage name**—never her real name, phone, or UPI ID.
+   - Inside her dashboard she saves her **Private Payout UPI ID** (only visible to you in `/admin.html`) and earns **40%** of every minute billed.
+3. **You — Admin (`https://kochiconnect.onrender.com/admin.html`, PIN `kochi9090`):**
+   - View **Total Caller Revenue**, **Your 60% Platform Profit**, and **Hosts' 40% Share**.
+   - Create new **Host Invite Codes**, view hosts' private UPI IDs, click **Mark Paid** after sending UPI payouts, and review **Safety Reports**.
 
 ---
 
-## 6. Roadmap to Launch Online (₹0 Upfront)
-1. **Publish Online for ₹0:** Push this folder to GitHub and deploy on **Render** (free tier) with `ADMIN_PIN` set in environment variables.
-2. **Switch Audio to Agora / 100ms:** 10,000 free minutes/month + hides user IP addresses + reliable on Indian 4G/5G.
-3. **Real Database & Phone OTP:** Upgrade `db.js` to **Supabase (PostgreSQL)** + Phone OTP login.
-4. **Live UPI Payments:** Connect **Razorpay** checkout to `wallet:topup` with webhook verification.
+## 3. All Features Built & Verified
+- **Visuals, Splash & Sound:**
+  - Dark-twilight velvet **`KC ♥`** logo splash intro animation on page open (~1.35s)
+  - Cohesive dark-twilight glassmorphic design (`#0b0816` + rose-gold & amber accents) across landing page, caller/host app shell, active call drawer, and `/admin.html`
+  - Hero twilight balcony preview (`buddy-balcony.jpg`) with floating live badge & animated audio waveform
+  - Editorial `Playfair Display` + `Plus Jakarta Sans` + Malayalam (`Gayathri`) typography, **"Popular Hosts Online"**, and **"Find Your Buddy"** bento gallery
+  - Rotating Malayalam right-side hook pill (*"സംസാരിക്കാൻ ആരുമില്ലേ?" → "നമുക്ക് സംസാരിക്കാം." → "അപരിചിതരിൽ നിന്ന് സുഹൃത്തുക്കളിലേക്ക്... ♥" → "വരൂ, കണക്ട് ചെയ്യാം!"*)
+  - Romantic **Kochi Twilight Flute** (`flute-music.mp3`, 3:58) continuous loop that auto-plays on open/first touch and **automatically pauses** during live voice calls
+- **Payments (Razorpay UPI Ready):**
+  - Built-in Razorpay Orders + HMAC-SHA256 verification (`/api/payments/config`, `/api/payments/create-order`, `/api/payments/verify`) for ₹99 / ₹299 / ₹499 coin packs — automatically falls back to Demo Top-up when `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` are unset, and activates live UPI Checkout the moment keys are added in Render
+- **Free Stranger Chat + AI Buddy:**
+  - 100% anonymous **Stranger-to-Stranger** text chat (no names or genders shared)
+  - Transparent **`🤖 Kochi AI Buddy (Bot)`** fallback for quiet hours (chats warmly in Manglish/English for free)
+- **Safety, PWA & SEO:**
+  - In-call **Report / Block** button (ends call immediately, logs report to Admin, blocks future matching)
+  - 18+ confirmation + **Terms of Service**, **Privacy Policy**, **Refund Policy**, and **18+ Safety & Grievance** modals
+  - Installable **PWA** (`manifest.json`, `sw.js`, `icon.svg`) + **SEO** (`robots.txt`, `sitemap.xml`, OpenGraph tags)
+
+---
+
+## 4. Next Steps to Launch & Earn Real Money
+1. **Push Updated Code to GitHub `main`:** Upload/commit the latest files to `sreehari8890-afk/kochiconnect` (`main`) so Render auto-deploys.
+2. **Live Call Test with a Friend:** Open `?host=1` (`KOCHI-ANANYA`) on one phone and `https://kochiconnect.onrender.com` on another phone to test live Agora HD audio + chat + 10-second billing ticks.
+3. **Real SMS & Real UPI Payments:** Add **Fast2SMS** (`FAST2SMS_API_KEY`) and **Razorpay** (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`) in Render Environment Variables — both are already wired in code.
+4. **Custom Domain (~₹700/year):** Buy `kochiconnect.in` and connect it to Render.
+5. **Scheduled Kochi Host Hours:** Run fixed evening hours (e.g., **7 PM – 11 PM daily**) with 3–5 friends online and promote locally via Instagram Reels & WhatsApp.
