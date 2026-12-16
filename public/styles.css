@@ -1343,8 +1343,15 @@ body {
   flex-direction: column;
   max-width: 520px;
   margin: 0 auto;
-  background: radial-gradient(circle at 50% 24%, rgba(157, 80, 187, 0.22) 0%, #0b0816 64%);
+  background-color: #0b0816;
+  background-image: radial-gradient(circle at 50% 24%, rgba(157, 80, 187, 0.22) 0%, #0b0816 64%);
   padding: 14px 16px 16px;
+}
+.enable-audio-btn {
+  align-self: center;
+  margin: 4px auto 10px;
+  padding: 9px 18px;
+  font-size: 0.9rem;
 }
 .call-topbar {
   display: flex;

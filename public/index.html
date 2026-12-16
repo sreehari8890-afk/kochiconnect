@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Gayathri:wght@400;700&family=Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=9" />
+  <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 <body class="twilight-theme">
   <!-- Twilight Velvet Splash Intro -->
@@ -383,6 +383,10 @@
             <span>Host Invite Code (from Admin)</span>
             <input id="hostCodeInput" type="text" placeholder="Demo: KOCHI-ANANYA or KOCHI-MEERA" maxlength="24" />
           </label>
+          <label class="field">
+            <span>Host PIN (if assigned by Admin)</span>
+            <input id="hostPinInput" type="password" placeholder="Optional PIN" maxlength="24" />
+          </label>
           <p class="small muted">Your real identity &amp; UPI stay private—strangers only see your stage name.</p>
         </div>
         <label class="age-check">
@@ -558,8 +562,9 @@
       <button id="muteBtn" class="call-dock-btn">Mute Mic</button>
       <button id="endCallBtn" class="call-dock-btn end-call">End Call</button>
     </div>
+    <button id="enableAudioBtn" type="button" class="btn neon-btn hidden enable-audio-btn">🔊 Tap to Enable Audio</button>
 
-    <audio id="remoteAudio" autoplay></audio>
+    <audio id="remoteAudio" autoplay playsinline webkit-playsinline></audio>
 
     <div class="chat-panel">
       <div class="chat-drawer-handle" aria-hidden="true"></div>
@@ -592,6 +597,7 @@
       <div class="stranger-actions">
         <button type="button" id="aiBuddyBtn" class="glass-pill-btn" style="flex:1;">🤖 AI Buddy (Bot)</button>
         <button type="button" id="nextStrangerBtn" class="glass-pill-btn" style="flex:1;">Next Stranger &rarr;</button>
+        <button type="button" id="strangerReportBtn" class="glass-pill-btn hidden" title="Report and block this stranger">⚑ Block / Report</button>
         <button type="button" id="stopStrangerBtn" class="btn danger-btn">Leave</button>
       </div>
     </div>
@@ -649,6 +655,6 @@
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=10"></script>
+  <script src="/app.js?v=14"></script>
 </body>
 </html>
