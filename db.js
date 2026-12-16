@@ -1,12 +1,24 @@
 const fs = require("fs");
 const path = require("path");
+const { createPostgresStore } = require("./db_postgres");
 
-const DB_PATH = path.join(__dirname, "db.json");
+function getDbMode() {
+  const mode = String(process.env.DB_MODE || "json_legacy").trim().toLowerCase();
+  if (mode === "postgres") {
+    if (!String(process.env.DATABASE_URL || "").trim()) {
+      throw new Error("Configuration error: DB_MODE=postgres requires DATABASE_URL to be set (refusing to fall back to JSON mode).");
+    }
+    return "postgres";
+  }
+  return "json_legacy";
+}
+
+const DB_PATH = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.join(__dirname, "db.json");
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 const defaultData = {
-  adminPin: process.env.ADMIN_PIN || "1234",
+  adminPin: process.env.ADMIN_PIN || "",
   hosts: {
     "KOCHI-ANANYA": {
       code: "KOCHI-ANANYA",
@@ -34,11 +46,23 @@ const defaultData = {
   callers: {},
   calls: [],
   reports: [],
+  payouts: [],
+  adminAuditLogs: [],
+  blocks: {},
+  restrictedIds: {},
+  payments: {},
+  paymentIds: {},
+  webhookEvents: {},
 };
 
 let saveQueue = Promise.resolve();
 
 async function initDb() {
+  if (getDbMode() === "postgres") {
+    return {
+      adminPin: process.env.ADMIN_PIN || "",
+    };
+  }
   if (SUPABASE_URL && SUPABASE_KEY) {
     try {
       const res = await fetch(`${SUPABASE_URL}/rest/v1/kochiconnect_state?id=eq.main&select=data`, {
@@ -53,7 +77,7 @@ async function initDb() {
           return {
             ...structuredClone(defaultData),
             ...rows[0].data,
-            adminPin: process.env.ADMIN_PIN || rows[0].data.adminPin || "1234",
+            adminPin: process.env.ADMIN_PIN || "",
           };
         }
         await saveToSupabase(defaultData);
@@ -67,6 +91,11 @@ async function initDb() {
 }
 
 function loadDb() {
+  if (getDbMode() === "postgres") {
+    return {
+      adminPin: process.env.ADMIN_PIN || "",
+    };
+  }
   try {
     if (fs.existsSync(DB_PATH)) {
       const raw = fs.readFileSync(DB_PATH, "utf8");
@@ -74,7 +103,7 @@ function loadDb() {
       return {
         ...structuredClone(defaultData),
         ...parsed,
-        adminPin: process.env.ADMIN_PIN || parsed.adminPin || "1234",
+        adminPin: process.env.ADMIN_PIN || "",
       };
     }
   } catch (err) {
@@ -113,4 +142,4 @@ function saveDb(data) {
   }
 }
 
-module.exports = { initDb, loadDb, saveDb };
+module.exports = { initDb, loadDb, saveDb, getDbMode, createPostgresStore };

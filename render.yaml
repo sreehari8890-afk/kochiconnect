@@ -7,4 +7,4 @@ services:
     startCommand: npm start
     envVars:
       - key: ADMIN_PIN
-        value: "1234"
+        sync: false
