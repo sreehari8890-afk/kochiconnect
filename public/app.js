@@ -270,7 +270,7 @@ document.getElementById("photoPopupCallBtn")?.addEventListener("click", () => {
 const legalContent = {
   terms: {
     title: "Terms of Service (18+)",
-    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use Connect Kochi.</p><p><strong>2. Strictly SFW Community:</strong> Connect Kochi is a friendly voice and chat platform. Harassment, hate speech, nudity, or explicit solicitation is strictly prohibited and results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing:</strong> Callers pay per minute from their prepaid wallet. Hosts earn a revenue share for active call minutes.</p>",
+    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use KochiConnect.</p><p><strong>2. Strictly SFW Community:</strong> KochiConnect is a friendly voice and chat platform. Harassment, hate speech, nudity, or explicit solicitation is strictly prohibited and results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing:</strong> Callers pay per minute from their prepaid wallet. Hosts earn a revenue share for active call minutes.</p>",
   },
   privacy: {
     title: "Privacy Policy",
@@ -282,7 +282,7 @@ const legalContent = {
   },
   safety: {
     title: "18+ Safety & Grievance Officer",
-    body: "<p><strong>Zero Tolerance for Abuse:</strong> Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block a user.</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>safety@connectkochi.in</em> for urgent takedowns or account appeals (responded within 24 hours).</p>",
+    body: "<p><strong>Zero Tolerance for Abuse:</strong> Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block a user.</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>grievance@kochiconnect.in</em> for urgent takedowns or account appeals (responded within 24 hours).</p>",
   },
 };
 
@@ -526,6 +526,11 @@ document.getElementById("setupForm").addEventListener("submit", async (e) => {
 
   // If phone changed or not yet verified, verify OTP first
   if (enteredPhone !== verifiedPhone || !verifiedToken || !otpBox.classList.contains("hidden")) {
+    const ageConfirmEl = document.getElementById("ageConfirm");
+    if (!ageConfirmEl?.checked) {
+      showToast("Please accept the 18+ & DPDP Privacy Policy consent box to continue.");
+      return;
+    }
     const otp = otpInput.value.trim();
     if (!otp) {
       showToast("Click 'Send OTP' and enter the 6-digit OTP first.");
@@ -539,6 +544,8 @@ document.getElementById("setupForm").addEventListener("submit", async (e) => {
           phone: enteredPhone,
           otp,
           name: nameInput.value.trim(),
+          dpdpConsent: true,
+          consentVersion: "2026-12-23",
         }),
       });
       const data = await res.json();
@@ -587,10 +594,14 @@ socket.on("user:registered", (user) => {
   appShell.classList.remove("hidden");
   userBadge.textContent = `${user.name} • ${user.role.toUpperCase()}`;
   userBadge.classList.remove("hidden");
+  document.getElementById("signOutBtn")?.classList.remove("hidden");
 
   if (user.role === "caller") {
     callerView.classList.remove("hidden");
     updateCallerBalanceUI(user.balance);
+    const profInput = document.getElementById("profileNameInput");
+    if (profInput) profInput.value = user.name || "";
+    if (typeof loadCallerHistory === "function") loadCallerHistory();
   } else {
     hostView.classList.remove("hidden");
     hostEarnings.textContent = `₹${user.earnings.toFixed(2)}`;
@@ -600,6 +611,7 @@ socket.on("user:registered", (user) => {
     toggleOnlineBtn.textContent = user.online ? "Go Offline" : "Go Online";
     const upiInput = document.getElementById("hostUpiInput");
     if (upiInput && user.upiId) upiInput.value = user.upiId;
+    socket.emit("host:get_history");
   }
 });
 
@@ -1515,4 +1527,180 @@ socket.on("chat:message", ({ senderId, senderName, text, timestamp }) => {
   div.appendChild(body);
   chatMessages.appendChild(div);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+});
+
+// Caller Sign Out & DPDP Account Controls
+function callerAuthHeaders(json = false) {
+  const h = {};
+  if (verifiedPhone) h["x-caller-phone"] = verifiedPhone;
+  if (verifiedToken) h["x-session-token"] = verifiedToken;
+  if (json) h["Content-Type"] = "application/json";
+  return h;
+}
+
+function appendHistoryItem(container, primaryText, subText) {
+  const row = document.createElement("div");
+  row.className = "card-row";
+  row.style.padding = "8px 0";
+  row.style.borderBottom = "1px solid rgba(255,255,255,0.08)";
+  const left = document.createElement("div");
+  left.textContent = primaryText;
+  const right = document.createElement("span");
+  right.className = "muted small";
+  right.textContent = subText;
+  row.appendChild(left);
+  row.appendChild(right);
+  container.appendChild(row);
+}
+
+async function loadCallerHistory() {
+  const box = document.getElementById("walletHistoryList");
+  if (!box || !verifiedPhone || !verifiedToken) return null;
+  try {
+    const res = await fetch("/api/caller/my-data", { headers: callerAuthHeaders(false) });
+    if (!res.ok) return null;
+    const data = await res.json();
+    box.innerHTML = "";
+    const calls = data.calls || [];
+    const payments = data.payments || [];
+    if (!calls.length && !payments.length) {
+      const p = document.createElement("p");
+      p.className = "muted small";
+      p.textContent = "No calls or payments recorded yet.";
+      box.appendChild(p);
+      return data;
+    }
+    payments.slice(0, 8).forEach((p) => {
+      const amt = Number(p.amountInr ?? p.amount_inr ?? 0).toFixed(2);
+      const status = String(p.status || "created");
+      const dt = p.createdAt || p.created_at;
+      const dtStr = dt ? new Date(dt).toLocaleDateString() : "";
+      appendHistoryItem(box, `Top-up ₹${amt} (${status})`, dtStr);
+    });
+    calls.slice(0, 10).forEach((c) => {
+      const name = c.hostName || c.host_name || "Host";
+      const dur = Number(c.durationSec ?? c.duration_sec ?? 0);
+      const chg = Number(c.totalCharged ?? c.total_charged ?? 0).toFixed(2);
+      appendHistoryItem(box, `Call with ${name} (${dur}s)`, `-₹${chg}`);
+    });
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+document.getElementById("signOutBtn")?.addEventListener("click", async () => {
+  if (verifiedPhone && verifiedToken) {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: callerAuthHeaders(true),
+    }).catch(() => {});
+  }
+  verifiedToken = "";
+  localStorage.removeItem("kc_token");
+  socket.disconnect();
+  window.location.href = "/";
+});
+
+document.getElementById("refreshHistoryBtn")?.addEventListener("click", async () => {
+  const ok = await loadCallerHistory();
+  showToast(ok ? "Wallet & call history updated." : "Unable to load history right now.");
+});
+
+document.getElementById("updateProfileForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const displayName = (document.getElementById("profileNameInput")?.value || "").trim();
+  if (!displayName) {
+    showToast("Enter a display name to update.");
+    return;
+  }
+  try {
+    const res = await fetch("/api/caller/update-profile", {
+      method: "POST",
+      headers: callerAuthHeaders(true),
+      body: JSON.stringify({ displayName }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || "Could not update name.");
+      return;
+    }
+    if (currentUser) {
+      currentUser.name = data.displayName || displayName;
+      userBadge.textContent = `${currentUser.name} • ${currentUser.role.toUpperCase()}`;
+    }
+    showToast("Display name updated!");
+  } catch {
+    showToast("Network error updating profile.");
+  }
+});
+
+document.getElementById("downloadMyDataBtn")?.addEventListener("click", async () => {
+  const data = await loadCallerHistory();
+  if (!data) {
+    showToast("Please verify your session before downloading data.");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "kochiconnect-my-data.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast("Personal data export downloaded.");
+});
+
+document.getElementById("deleteMyAccountBtn")?.addEventListener("click", async () => {
+  if (!confirm("Delete and anonymize your KochiConnect account? Financial transaction ledgers are retained in anonymized form as required by law.")) {
+    return;
+  }
+  try {
+    const res = await fetch("/api/caller/delete-account", {
+      method: "POST",
+      headers: callerAuthHeaders(true),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data.error || "Unable to delete account.");
+      return;
+    }
+    localStorage.removeItem("kc_token");
+    localStorage.removeItem("kc_phone");
+    showToast("Your account has been deleted & anonymized.");
+    setTimeout(() => { window.location.href = "/"; }, 1200);
+  } catch {
+    showToast("Network error deleting account.");
+  }
+});
+
+// Host Calls & Payouts History
+document.getElementById("refreshHostHistoryBtn")?.addEventListener("click", () => {
+  socket.emit("host:get_history");
+});
+
+socket.on("host:history", ({ calls = [], payouts = [] } = {}) => {
+  const box = document.getElementById("hostHistoryList");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!calls.length && !payouts.length) {
+    const p = document.createElement("p");
+    p.className = "muted small";
+    p.textContent = "No completed calls or settlements yet.";
+    box.appendChild(p);
+    return;
+  }
+  payouts.slice(0, 5).forEach((p) => {
+    const amt = Number(p.amount || 0).toFixed(2);
+    const dt = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "";
+    appendHistoryItem(box, `Payout Settled ₹${amt}`, dt || String(p.reference || ""));
+  });
+  calls.slice(0, 10).forEach((c) => {
+    const callerName = c.callerName || c.caller_name || "Caller";
+    const dur = Number(c.durationSeconds ?? c.duration_sec ?? 0);
+    const earned = Number(c.hostEarned ?? c.host_earned ?? 0).toFixed(2);
+    appendHistoryItem(box, `Call (${callerName}, ${dur}s)`, `+₹${earned}`);
+  });
 });

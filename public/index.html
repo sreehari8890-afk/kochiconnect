@@ -107,7 +107,7 @@
             <div class="hero-img-vignette"></div>
             <div class="pop-float-tag">
               <span class="live-emerald-dot"></span>
-              <span>120+ Hosts Online in Kochi</span>
+              <span>Verified Kochi Hosts Live</span>
             </div>
             <div class="hero-waveform-card" aria-hidden="true">
               <div class="eq-bars">
@@ -313,10 +313,11 @@
           <p class="footer-sub">18+ Safe SFW Social Audio &bull; Kochi, Kerala, India</p>
         </div>
         <div class="pop-footer-links">
-          <button type="button" class="legal-link" data-legal="terms">Terms of Service</button>
-          <button type="button" class="legal-link" data-legal="privacy">Privacy Policy</button>
-          <button type="button" class="legal-link" data-legal="refund">Refund Policy</button>
-          <button type="button" class="legal-link" data-legal="safety">18+ Safety &amp; Grievance</button>
+          <a href="/terms" target="_blank" rel="noopener" class="legal-link">Terms of Service</a>
+          <a href="/privacy" target="_blank" rel="noopener" class="legal-link">Privacy Policy</a>
+          <a href="/refund" target="_blank" rel="noopener" class="legal-link">Refund Policy</a>
+          <a href="/contact" target="_blank" rel="noopener" class="legal-link">18+ Safety &amp; Contact</a>
+          <button type="button" class="legal-link" data-legal="safety">Quick Guidelines</button>
         </div>
       </div>
     </footer>
@@ -381,17 +382,17 @@
         <div id="hostCodeField" class="stack hidden">
           <label class="field">
             <span>Host Invite Code (from Admin)</span>
-            <input id="hostCodeInput" type="text" placeholder="Demo: KOCHI-ANANYA or KOCHI-MEERA" maxlength="24" />
+            <input id="hostCodeInput" type="text" placeholder="e.g. KOCHI-PRIYA" maxlength="24" />
           </label>
           <label class="field">
-            <span>Host PIN (if assigned by Admin)</span>
-            <input id="hostPinInput" type="password" placeholder="Optional PIN" maxlength="24" />
+            <span>Host PIN (from Admin)</span>
+            <input id="hostPinInput" type="password" placeholder="Enter Host PIN (min 6 chars)" minlength="6" maxlength="24" />
           </label>
           <p class="small muted">Your real identity &amp; UPI stay private—strangers only see your stage name.</p>
         </div>
         <label class="age-check">
-          <input id="ageConfirm" type="checkbox" required checked />
-          <span>I confirm I am <strong>18+</strong> and agree to the SFW Terms &amp; Safety Rules.</span>
+          <input id="ageConfirm" type="checkbox" required />
+          <span>I confirm I am <strong>18+</strong> and give free, informed consent to KochiConnect's <a href="/privacy" target="_blank" rel="noopener" class="legal-link">Privacy Policy (DPDP)</a> and <a href="/terms" target="_blank" rel="noopener" class="legal-link">Terms &amp; Safety Rules</a>.</span>
         </label>
         <button type="submit" class="rose-cta-btn full-btn">Start Now &rarr;</button>
       </form>
@@ -408,6 +409,7 @@
       </div>
       <div class="app-topbar-right">
         <div id="userBadge" class="user-pill"></div>
+        <button type="button" id="signOutBtn" class="glass-btn hidden">Sign Out</button>
       </div>
     </header>
 
@@ -475,6 +477,33 @@
             </button>
           </div>
         </div>
+
+        <div class="glass-card mt-16">
+          <div class="card-row">
+            <div>
+              <h3>Recent Calls &amp; Transactions</h3>
+              <p class="muted small">Your verified wallet top-ups and paid call history</p>
+            </div>
+            <button type="button" id="refreshHistoryBtn" class="btn glass-btn">Refresh</button>
+          </div>
+          <div id="walletHistoryList" class="mt-12">
+            <p class="muted small">Tap Refresh to view your recent calls and payments.</p>
+          </div>
+        </div>
+
+        <div class="glass-card mt-16">
+          <h3>Privacy &amp; Account (DPDP Act 2023)</h3>
+          <p class="muted small">Update your display name, download your personal data, or delete your account.</p>
+          <form id="updateProfileForm" class="random-controls mt-12">
+            <input id="profileNameInput" type="text" placeholder="New Display Name" maxlength="40" class="compact-select" />
+            <button type="submit" class="btn glass-btn">Update Name</button>
+          </form>
+          <div class="pack-grid mt-12">
+            <button type="button" id="downloadMyDataBtn" class="btn glass-btn">Download My Data</button>
+            <button type="button" id="deleteMyAccountBtn" class="btn glass-btn">Delete Account</button>
+          </div>
+          <p class="muted small mt-12"><a href="/privacy" target="_blank" rel="noopener" class="legal-link">Read Full Privacy Policy</a></p>
+        </div>
       </div>
 
       <nav class="bottom-nav">
@@ -510,6 +539,19 @@
       <div class="glass-card mt-16">
         <h3>Host Tips</h3>
         <p class="muted">Keep this tab open and stay <strong>Online</strong> to receive incoming paid audio calls from callers.</p>
+      </div>
+
+      <div class="glass-card mt-16">
+        <div class="card-row">
+          <div>
+            <h3>Recent Calls &amp; Payouts</h3>
+            <p class="muted small">Your 40% share call earnings and admin settlements</p>
+          </div>
+          <button type="button" id="refreshHostHistoryBtn" class="btn glass-btn">Refresh</button>
+        </div>
+        <div id="hostHistoryList" class="mt-12">
+          <p class="muted small">Tap Refresh to load recent calls and payouts.</p>
+        </div>
       </div>
     </main>
   </div>
