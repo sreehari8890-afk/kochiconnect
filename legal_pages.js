@@ -1,0 +1,142 @@
+function renderLegalShell(title, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} — KochiConnect</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0816;
+      color: #f8fafc;
+      line-height: 1.65;
+      padding: 28px 16px 64px;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px;
+      padding: 28px 24px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 14px;
+    }
+    .brand { font-weight: 800; font-size: 1.15rem; color: #fff; text-decoration: none; }
+    .brand span { color: #f29a8f; }
+    nav a {
+      color: #cbd5e1;
+      text-decoration: none;
+      margin-left: 12px;
+      font-size: 0.88rem;
+    }
+    nav a:hover { color: #f29a8f; }
+    h1 { margin: 0 0 8px; font-size: 1.6rem; color: #fff; }
+    h2 { margin: 22px 0 6px; font-size: 1.08rem; color: #ffd7d1; }
+    p, li { color: #cbd5e1; font-size: 0.94rem; }
+    .meta { color: #94a3b8; font-size: 0.82rem; margin-bottom: 18px; }
+    .back {
+      display: inline-block;
+      margin-top: 18px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f4b29c 0%, #e7788e 55%, #cf527f 100%);
+      color: #160a14;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a class="brand" href="/">Kochi<span>Connect</span> &hearts;</a>
+      <nav>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy (DPDP)</a>
+        <a href="/refund">Refunds</a>
+        <a href="/contact">Contact &amp; Grievance</a>
+      </nav>
+    </div>
+    <h1>${title}</h1>
+    <div class="meta">Platform: KochiConnect (18+ Safe Audio &amp; Chat) &bull; Kochi, Kerala, India</div>
+    ${bodyHtml}
+    <a class="back" href="/">&larr; Return to KochiConnect</a>
+  </div>
+</body>
+</html>`;
+}
+
+const LEGAL_PAGES = {
+  terms: renderLegalShell(
+    "Terms of Service (18+)",
+    `<h2>1. Eligibility &amp; 18+ Restriction</h2>
+     <p>You must be at least <strong>18 years of age</strong> to access or use KochiConnect. Minors are strictly prohibited. Accounts suspected of underage use or policy violations are restricted immediately.</p>
+     <h2>2. Strictly SFW Community</h2>
+     <p>KochiConnect is a friendly 1-on-1 social audio and text conversation platform. Harassment, abusive speech, hate speech, nudity, explicit sexual solicitation, sharing unsolicited phone numbers, spam links, or fraud result in immediate blocking and account bans.</p>
+     <h2>3. Pay-Per-Minute Pricing &amp; Wallets</h2>
+     <p>Wallet top-ups are offered in prepaid INR coin packs (₹99, ₹299, ₹499). Paid voice calls are billed cumulatively from your prepaid wallet (standard rate ₹10/minute; minimum 10-second active audio billing increments). Failed audio connections are charged ₹0.00.</p>
+     <h2>4. Host Revenue Share</h2>
+     <p>Approved hosts earn <strong>40%</strong> of billable call charges (₹4.00/minute on a ₹10/minute call); KochiConnect retains <strong>60%</strong> (₹6.00/minute) for platform, audio infrastructure, payment gateway, and operational costs.</p>`
+  ),
+  privacy: renderLegalShell(
+    "Privacy Policy & DPDP Act 2023 Notice",
+    `<h2>1. Data Fiduciary &amp; Explicit Consent</h2>
+     <p>KochiConnect acts as the Data Fiduciary for personal data collected on this platform under India's <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>. By registering via OTP and confirming consent, you consent to processing only the data necessary to operate KochiConnect safely.</p>
+     <h2>2. Personal Data We Collect &amp; Minimisation</h2>
+     <ul>
+       <li><strong>Callers:</strong> 10-digit Indian mobile number (for OTP wallet protection), chosen display name, optional gender preference/language, wallet balances, Razorpay order/payment IDs, and call billing durations.</li>
+       <li><strong>Hosts:</strong> Stage name, invite code, hashed PIN (scrypt), UPI ID for 40% payouts, and call/payout ledgers.</li>
+       <li><strong>Stranger Chat:</strong> Anonymous cryptographically signed session token and moderation IP HMAC hash (used solely for ban/report abuse prevention). Chat message contents are relayed live and not permanently archived.</li>
+     </ul>
+     <h2>3. Data Processors &amp; Third-Party Services</h2>
+     <p>To deliver KochiConnect, strictly scoped data is processed via: <strong>Supabase PostgreSQL</strong> (encrypted database storage), <strong>Razorpay</strong> (UPI/card payment checkout), <strong>Fast2SMS</strong> (SMS OTP delivery), <strong>Agora</strong> (encrypted live audio relay), and <strong>Render</strong> (application hosting).</p>
+     <h2>4. Security Safeguards</h2>
+     <p>All traffic runs over HTTPS/TLS. OTPs and session tokens are stored as cryptographic SHA-256 hashes (never plaintext), Host PINs use per-user random salted scrypt hashes, database tables enforce Row-Level Security, and automated security monitoring records suspicious attempts without logging secrets.</p>
+     <h2>5. Your DPDP Rights (Access, Correction, Withdrawal &amp; Erasure)</h2>
+     <ul>
+       <li><strong>Right to Access &amp; Correction:</strong> Signed-in callers can view/download their stored profile, wallet ledger, payments, and call history, or update their display name inside the <em>Wallet &amp; Privacy</em> section.</li>
+       <li><strong>Withdrawal of Consent &amp; Erasure:</strong> Signed-in callers can permanently anonymize/delete their account inside <em>Wallet &amp; Privacy</em> or by contacting our Grievance Officer. Immutable tax/accounting transaction ledgers are retained only as legally required under Indian financial and GST laws with personal identifiers removed.</li>
+     </ul>
+     <h2>6. Children's Data</h2>
+     <p>KochiConnect is strictly for adults (18+) and does not knowingly process personal data of anyone under 18.</p>
+     <h2>7. Grievance Redressal</h2>
+     <p>For any DPDP access, correction, consent withdrawal, or data grievance requests, contact our Grievance Desk at <strong>grievance@kochiconnect.in</strong> (see our <a href="/contact" style="color:#f29a8f;">Contact &amp; Grievance</a> page).</p>`
+  ),
+  refund: renderLegalShell(
+    "Refund & Cancellation Policy",
+    `<h2>1. Prepaid Wallet Top-Ups</h2>
+     <p>Wallet coin packs (₹99, ₹299, ₹499) are digital prepaid credits used for live 1-on-1 voice calls on KochiConnect and are non-transferable.</p>
+     <h2>2. Failed or Double-Debited Payments</h2>
+     <p>If an amount is debited from your bank/UPI account during a failed, cancelled, or timed-out Razorpay payment without coins being credited to your KochiConnect wallet, it is automatically reversed by Razorpay/your bank within <strong>5–7 business days</strong>.</p>
+     <h2>3. Dropped Calls &amp; Failed Audio</h2>
+     <p>Billing begins only after audio media readiness is confirmed on both sides, and stops immediately when a call drops or ends. Calls where audio fails to connect incur <strong>₹0.00</strong>.</p>
+     <h2>4. Dispute Support</h2>
+     <p>For duplicate-charge or failed-payment assistance, contact us with your Razorpay Order/Payment ID via the <a href="/contact" style="color:#f29a8f;">Contact &amp; Grievance</a> page.</p>`
+  ),
+  contact: renderLegalShell(
+    "Contact & Grievance Redressal",
+    `<h2>Customer Support &amp; DPDP Grievance Officer</h2>
+     <p>If you have questions about payments, refunds, safety reports, 18+ compliance, or DPDP personal data access/correction/erasure requests, please reach out:</p>
+     <ul>
+       <li><strong>Platform Name:</strong> KochiConnect</li>
+       <li><strong>Location:</strong> Kochi, Ernakulam District, Kerala, India</li>
+       <li><strong>Grievance &amp; Safety Support:</strong> Use the in-app <em>Report / Block</em> button for urgent abuse takedowns, or email <strong>grievance@kochiconnect.in</strong> (include your masked phone last 4 digits or Razorpay Order ID).</li>
+       <li><strong>Response Timeline:</strong> Safety takedowns and DPDP data grievances are reviewed within 24–72 hours.</li>
+     </ul>`
+  ),
+};
+
+module.exports = { LEGAL_PAGES };

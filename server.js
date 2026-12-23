@@ -6,6 +6,8 @@ const { Server } = require("socket.io");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 const { initDb, loadDb, saveDb, getDbMode, createPostgresStore } = require("./db");
 const { sha256Hex } = require("./db_postgres");
+const { createSecurityMonitor } = require("./security_monitor");
+const { LEGAL_PAGES } = require("./legal_pages");
 
 const pgStore = getDbMode() === "postgres" ? createPostgresStore() : null;
 let runtimeAnonSecret = "";
@@ -34,13 +36,120 @@ const io = new Server(server, {
   pingTimeout: 7000,
 });
 
+io.use((socket, next) => {
+  const origin = socket.handshake?.headers?.origin;
+  const host = socket.handshake?.headers?.host;
+  if (origin && !isAllowedBrowserOrigin(origin, host)) {
+    securityMonitor.record({
+      severity: "HIGH",
+      category: "cswsh_origin_blocked",
+      title: "Cross-origin Socket.IO handshake blocked",
+      summary: "Blocked cross-origin Socket.IO handshake.",
+      affectedSystem: "realtime_socket",
+      actionTaken: "Socket connection rejected",
+      targetRef: String(origin).slice(0, 80),
+    });
+    return next(new Error("Cross-origin socket connection rejected."));
+  }
+  return next();
+});
+
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
-// Security headers for all responses
+function isAllowedBrowserOrigin(originHeader, hostHeader) {
+  if (!originHeader) return true;
+  let originHost = "";
+  try {
+    originHost = new URL(String(originHeader)).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const cleanHost = String(hostHeader || "").split(",")[0].trim().toLowerCase();
+  if (cleanHost && originHost === cleanHost) return true;
+  const extra = String(process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.includes(String(originHeader).toLowerCase()) || extra.includes(originHost);
+}
+
+// Security headers + CSP + Cross-Origin guard for all HTTP responses
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  res.setHeader(
+    "Permissions-Policy",
+    'camera=(), geolocation=(), usb=(), microphone=(self), payment=(self "https://checkout.razorpay.com")'
+  );
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "script-src 'self' https://checkout.razorpay.com https://download.agora.io",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: https:",
+      "media-src 'self' blob:",
+      "connect-src 'self' ws: wss: https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com https://*.agora.io https://*.edge.agora.io https://*.sd-rtn.com wss://*.agora.io wss://*.edge.agora.io wss://*.sd-rtn.com",
+      "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join("; ")
+  );
+  if (process.env.NODE_ENV === "production" || req.secure || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS" && req.path !== "/api/payments/webhook") {
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
+    if (secFetchSite === "cross-site") {
+      securityMonitor?.record({
+        severity: "MEDIUM",
+        category: "cross_origin_blocked",
+        title: "Blocked cross-site HTTP request (Sec-Fetch-Site)",
+        summary: `Rejected ${req.method} ${req.path} with Sec-Fetch-Site=cross-site`,
+        affectedSystem: "http_csrf_guard",
+        actionTaken: "Rejected with HTTP 403",
+        ipHash: hashIpForModeration(getClientIp(req)),
+      });
+      return res.status(403).json({ error: "Cross-origin request blocked." });
+    }
+    let browserOrigin = req.headers.origin;
+    if (!browserOrigin && req.headers.referer) {
+      try {
+        browserOrigin = new URL(String(req.headers.referer)).origin;
+      } catch {
+        browserOrigin = "invalid-referer";
+      }
+    }
+    if (browserOrigin && !isAllowedBrowserOrigin(browserOrigin, req.headers.host)) {
+      securityMonitor?.record({
+        severity: "MEDIUM",
+        category: "cross_origin_blocked",
+        title: "Blocked cross-origin state-changing HTTP request",
+        summary: `Rejected ${req.method} ${req.path} from mismatched origin/referer`,
+        affectedSystem: "http_csrf_guard",
+        actionTaken: "Rejected with HTTP 403",
+        ipHash: hashIpForModeration(getClientIp(req)),
+      });
+      return res.status(403).json({ error: "Cross-origin request blocked." });
+    }
+    if (req.path.startsWith("/api/")) {
+      const ctype = String(req.headers["content-type"] || "").toLowerCase();
+      if (
+        ctype.includes("application/x-www-form-urlencoded") ||
+        ctype.includes("multipart/form-data") ||
+        ctype.startsWith("text/plain")
+      ) {
+        return res.status(415).json({ error: "Use application/json for API requests." });
+      }
+    }
+  }
   next();
 });
 
@@ -48,6 +157,46 @@ app.use((req, res, next) => {
 app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "64kb" }), asyncRoute(handleRazorpayWebhook));
 
 app.use(express.json({ limit: "64kb" }));
+
+// Global lightweight API abuse throttle (180 requests / minute per IP, excluding webhook)
+app.use("/api/", (req, res, next) => {
+  if (req.path === "/payments/webhook") return next();
+  const ip = getClientIp(req);
+  const gLimit = checkRateLimit(ipRateLimits, `${ip}:api_global`, 180, 60 * 1000);
+  if (!gLimit.allowed) {
+    const count = securityMonitor?.trackAnomalyCount(`api_burst:${ip}`, 10 * 60 * 1000) || 1;
+    if (count === 1 || count % 10 === 0) {
+      securityMonitor?.record({
+        severity: "MEDIUM",
+        category: "api_rate_limit_burst",
+        title: "API rate limit exceeded from IP",
+        summary: `Blocked high-frequency API traffic on ${req.path}`,
+        affectedSystem: "rate_limiter",
+        actionTaken: "Throttled with HTTP 429",
+        ipHash: hashIpForModeration(ip),
+      });
+    }
+    return res.status(429).json({ error: "Too many requests. Please slow down." });
+  }
+  next();
+});
+
+app.get("/api/health", asyncRoute(async (_req, res) => {
+  if (pgStore) {
+    try {
+      await pgStore.checkHealth();
+    } catch {
+      return res.status(503).json({ ok: false, mode: "postgres", dbOk: false });
+    }
+  }
+  return res.json({ ok: true, mode: getDbMode(), dbOk: true });
+}));
+
+app.get("/terms", (_req, res) => res.type("html").send(LEGAL_PAGES.terms));
+app.get("/privacy", (_req, res) => res.type("html").send(LEGAL_PAGES.privacy));
+app.get("/refund", (_req, res) => res.type("html").send(LEGAL_PAGES.refund));
+app.get("/contact", (_req, res) => res.type("html").send(LEGAL_PAGES.contact));
+
 app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = process.env.PORT || 3000;
@@ -187,9 +336,18 @@ const pendingOtps = new Map(); // phone -> { otp, expiresAt, attempts, lastSentA
 const otpPhoneRateLimit = new Map(); // phone -> { count, resetAt }
 const otpIpRateLimit = new Map(); // ip -> { count, resetAt }
 const adminAuthFailures = new Map(); // ip -> { failures, lockUntil }
+const adminSessions = new Map(); // tokenHash -> { actor, createdAt, lastSeenAt, expiresAt }
 const callerSockets = new Map(); // phone -> socketId (prevents concurrent session double-spend)
 const hostSockets = new Map(); // hostCode -> socketId (prevents duplicate host sessions)
 const hostAuthFailures = new Map(); // ip -> { failures, lockUntil }
+const CALLER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ADMIN_SESSION_IDLE_MS = 2 * 60 * 60 * 1000;
+const ADMIN_SESSION_MAX_MS = 4 * 60 * 60 * 1000;
+const securityMonitor = createSecurityMonitor({
+  pgStore,
+  getJsonDb: () => (pgStore ? null : db),
+  saveJsonDb: (d) => saveDb(d),
+});
 function ensurePaymentStores() {
   if (!db.payments || typeof db.payments !== "object") db.payments = {};
   if (!db.paymentIds || typeof db.paymentIds !== "object") db.paymentIds = {};
@@ -219,6 +377,28 @@ const ipRateLimits = new Map(); // `${ip}:${event}` -> { count, resetAt }
 const strangerReportedPairs = new Map(); // `${socketId}:${partnerId}` -> true
 const UPI_VPA_REGEX = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,64}$/;
 
+// Prune expired rate-limit, auth-failure, OTP, and session maps every 5 minutes to prevent memory growth
+setInterval(() => {
+  const now = Date.now();
+  for (const store of [socketRateLimits, ipRateLimits, otpPhoneRateLimit, otpIpRateLimit]) {
+    for (const [k, v] of store.entries()) {
+      if (!v || v.resetAt <= now) store.delete(k);
+    }
+  }
+  for (const store of [adminAuthFailures, hostAuthFailures]) {
+    for (const [k, v] of store.entries()) {
+      if (!v || (v.lockUntil > 0 && v.lockUntil <= now)) store.delete(k);
+    }
+  }
+  for (const [k, v] of pendingOtps.entries()) {
+    if (!v || v.expiresAt < now) pendingOtps.delete(k);
+  }
+  for (const [k, s] of adminSessions.entries()) {
+    if (!s || s.expiresAt <= now || now - s.lastSeenAt > ADMIN_SESSION_IDLE_MS) adminSessions.delete(k);
+  }
+  securityMonitor.pruneTrackers();
+}, 5 * 60 * 1000).unref();
+
 function getSocketIp(socket) {
   return String(socket?.handshake?.headers?.["x-forwarded-for"] || socket?.handshake?.address || "unknown")
     .split(",")[0]
@@ -246,6 +426,9 @@ async function verifyCallerCredentials(phone, rawToken) {
   }
   const callerRecord = db.callers[phone];
   if (!callerRecord) return null;
+  if (callerRecord.sessionTokenUpdatedAt && Date.now() - Number(callerRecord.sessionTokenUpdatedAt) > CALLER_SESSION_TTL_MS) {
+    return null;
+  }
   const hashMatch = callerRecord.sessionTokenHash
     ? timingSafeEqualStr(sha256Hex(rawToken), callerRecord.sessionTokenHash)
     : false;
@@ -397,6 +580,15 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
   const clientIp = getClientIp(req);
   const ipLimit = checkRateLimit(otpIpRateLimit, clientIp, 15, 15 * 60 * 1000);
   if (!ipLimit.allowed) {
+    securityMonitor.record({
+      severity: "MEDIUM",
+      category: "otp_rate_limit",
+      title: "IP OTP request flood blocked",
+      summary: `Blocked OTP requests exceeding 15 per 15m from single IP`,
+      affectedSystem: "auth_otp",
+      actionTaken: "Blocked with HTTP 429",
+      ipHash: hashIpForModeration(clientIp),
+    });
     return res.status(429).json({
       error: `Too many OTP requests from this network. Try again in ${ipLimit.retryAfterSec}s.`,
     });
@@ -423,6 +615,17 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
 
   const phoneLimit = checkRateLimit(otpPhoneRateLimit, phone, 5, 15 * 60 * 1000);
   if (!phoneLimit.allowed) {
+    securityMonitor.record({
+      severity: "MEDIUM",
+      category: "otp_rate_limit",
+      title: "Phone OTP request limit exceeded",
+      summary: `OTP flood blocked for ******${phone.slice(-4)}`,
+      affectedSystem: "auth_otp",
+      accountAffected: true,
+      actionTaken: "Blocked with HTTP 429",
+      ipHash: hashIpForModeration(clientIp),
+      targetRef: `caller:******${phone.slice(-4)}`,
+    });
     return res.status(429).json({
       error: `OTP request limit reached for this number. Try again in ${phoneLimit.retryAfterSec}s.`,
     });
@@ -459,13 +662,25 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
           variables_values: otp,
           numbers: phone,
         }),
+        signal: AbortSignal.timeout(8000),
       });
-      if (!smsRes.ok) {
-        throw new Error(`Fast2SMS HTTP ${smsRes.status}`);
+      const smsJson = await smsRes.json().catch(() => null);
+      if (!smsRes.ok || !smsJson || smsJson.return !== true) {
+        throw new Error(`Fast2SMS delivery error (HTTP ${smsRes.status}, return=${smsJson?.return})`);
       }
       return res.json({ ok: true, mode: "sms" });
     } catch (err) {
       console.error("SMS send failed:", err.message);
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "fast2sms_delivery_error",
+        title: "Fast2SMS OTP delivery failed",
+        summary: err.message,
+        affectedSystem: "auth_otp",
+        actionTaken: IS_PRODUCTION ? "Cleared OTP challenge and returned 503" : "Logged warning",
+        ipHash: hashIpForModeration(clientIp),
+        targetRef: `caller:******${phone.slice(-4)}`,
+      });
       if (IS_PRODUCTION) {
         if (pgStore) await pgStore.deleteOtpChallenge(phone);
         else pendingOtps.delete(phone);
@@ -484,9 +699,21 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
 }));
 
 app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
+  const clientIp = getClientIp(req);
+  const ipVerifyLimit = checkRateLimit(ipRateLimits, `${clientIp}:verify_otp`, 25, 15 * 60 * 1000);
+  if (!ipVerifyLimit.allowed) {
+    return res.status(429).json({ error: "Too many verification attempts. Please wait." });
+  }
   const phone = normalizePhone(req.body.phone);
   const otp = String(req.body.otp || "").trim();
   const displayName = String(req.body.name || "").trim().slice(0, 24);
+  const dpdpConsent = req.body.dpdpConsent === true;
+  if (!dpdpConsent) {
+    return res.status(400).json({ error: "Affirmative 18+ and DPDP Privacy Policy consent is required." });
+  }
+  const consentVersion = String(req.body.consentVersion || "2026-12-23").trim().slice(0, 32) || "2026-12-23";
+  const consentAcceptedAt = new Date().toISOString();
+  const consentIpHash = hashIpForModeration(clientIp);
   const token = crypto.randomBytes(24).toString("hex");
 
   if (pgStore) {
@@ -504,6 +731,17 @@ app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
       const nextAttempts = await pgStore.incrementOtpAttempt(phone);
       if (nextAttempts >= OTP_MAX_VERIFY_ATTEMPTS) {
         await pgStore.deleteOtpChallenge(phone);
+        securityMonitor.record({
+          severity: "HIGH",
+          category: "otp_bruteforce_lockout",
+          title: "OTP brute-force lockout triggered",
+          summary: `5 invalid OTP attempts cleared challenge for ******${phone.slice(-4)}`,
+          affectedSystem: "auth_otp",
+          accountAffected: true,
+          actionTaken: "Challenge invalidated, HTTP 429 returned",
+          ipHash: hashIpForModeration(clientIp),
+          targetRef: `caller:******${phone.slice(-4)}`,
+        });
         return res.status(429).json({ error: "Too many failed OTP attempts. Request a new OTP." });
       }
       const remaining = OTP_MAX_VERIFY_ATTEMPTS - nextAttempts;
@@ -517,6 +755,9 @@ app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
       displayName,
       sessionToken: token,
       signupBonus: SIGNUP_BONUS_INR,
+      consentVersion,
+      consentAcceptedAt,
+      consentIpHash,
     });
     return res.json({
       ok: true,
@@ -542,6 +783,17 @@ app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
     record.attempts += 1;
     if (record.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
       pendingOtps.delete(phone);
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "otp_bruteforce_lockout",
+        title: "OTP brute-force lockout triggered",
+        summary: `5 invalid OTP attempts cleared challenge for ******${phone.slice(-4)}`,
+        affectedSystem: "auth_otp",
+        accountAffected: true,
+        actionTaken: "Challenge invalidated, HTTP 429 returned",
+        ipHash: hashIpForModeration(clientIp),
+        targetRef: `caller:******${phone.slice(-4)}`,
+      });
       return res.status(429).json({ error: "Too many failed OTP attempts. Request a new OTP." });
     }
     const remaining = OTP_MAX_VERIFY_ATTEMPTS - record.attempts;
@@ -559,10 +811,18 @@ app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
       balance: SIGNUP_BONUS_INR,
       totalSpent: 0,
       sessionTokenHash: tokenHash,
+      sessionTokenUpdatedAt: Date.now(),
+      consentVersion,
+      consentAcceptedAt,
+      consentIpHash,
     };
   } else {
     if (displayName) db.callers[phone].name = displayName;
     db.callers[phone].sessionTokenHash = tokenHash;
+    db.callers[phone].sessionTokenUpdatedAt = Date.now();
+    db.callers[phone].consentVersion = consentVersion;
+    db.callers[phone].consentAcceptedAt = consentAcceptedAt;
+    db.callers[phone].consentIpHash = consentIpHash;
     delete db.callers[phone].sessionToken;
   }
   saveDb(db);
@@ -574,6 +834,165 @@ app.post("/api/auth/verify-otp", asyncRoute(async (req, res) => {
     name: db.callers[phone].name,
     balance: db.callers[phone].balance,
   });
+}));
+
+app.post("/api/auth/logout", asyncRoute(async (req, res) => {
+  const phone = normalizePhone(req.body?.phone || req.headers["x-caller-phone"]);
+  const sessionToken = String(req.body?.sessionToken || req.headers["x-session-token"] || "");
+  const caller = await verifyCallerCredentials(phone, sessionToken);
+  if (!caller) return res.status(401).json({ error: "Session invalid or already signed out." });
+  if (pgStore) {
+    await pgStore.revokeCallerSession(phone);
+  } else if (db.callers[phone]) {
+    delete db.callers[phone].sessionTokenHash;
+    delete db.callers[phone].sessionToken;
+    delete db.callers[phone].sessionTokenUpdatedAt;
+    saveDb(db);
+  }
+  const liveSockId = callerSockets.get(phone);
+  if (liveSockId) {
+    const liveSock = io.sockets.sockets.get(liveSockId);
+    const liveUser = users.get(liveSockId);
+    if (liveUser?.currentCallId) endCall(liveUser.currentCallId, "ended_by_user");
+    if (liveSock) {
+      liveSock.emit("session:replaced", { message: "Signed out successfully." });
+      users.delete(liveSockId);
+      liveSock.disconnect(true);
+    }
+    callerSockets.delete(phone);
+  }
+  return res.json({ ok: true });
+}));
+
+function readCallerAuthHeaders(req) {
+  const phone = normalizePhone(req.headers["x-caller-phone"] || req.body?.phone);
+  const sessionToken = String(req.headers["x-session-token"] || req.body?.sessionToken || "");
+  return { phone, sessionToken };
+}
+
+app.get("/api/caller/my-data", asyncRoute(async (req, res) => {
+  const { phone, sessionToken } = readCallerAuthHeaders(req);
+  const caller = await verifyCallerCredentials(phone, sessionToken);
+  if (!caller) return res.status(401).json({ error: "Unauthorized. Please sign in again." });
+  if (pgStore) {
+    const data = await pgStore.getCallerMyData(phone);
+    if (!data) return res.status(404).json({ error: "Account not found." });
+    return res.json(data);
+  }
+  ensurePaymentStores();
+  const c = db.callers[phone];
+  const calls = (db.calls || [])
+    .filter((x) => x.callerPhone === phone)
+    .slice(0, 50)
+    .map((x) => ({
+      id: x.id,
+      hostName: x.hostName,
+      ratePerMin: Number(x.ratePerMin || 0),
+      status: x.status,
+      durationSec: Number(x.durationSec || 0),
+      totalCharged: Number(x.totalCharged || 0),
+      startedAt: x.startedAt,
+      endedAt: x.endedAt,
+    }));
+  const payments = Object.values(db.payments || {})
+    .filter((p) => p.phone === phone)
+    .slice(0, 50)
+    .map((p) => ({
+      orderId: p.orderId,
+      paymentId: p.paymentId || "",
+      amountInr: Number(p.amount || 0),
+      currency: p.currency || "INR",
+      status: p.credited ? "captured" : "created",
+      createdAt: p.createdAt,
+      creditedAt: p.creditedAt,
+    }));
+  return res.json({
+    profile: {
+      phoneMasked: `******${phone.slice(-4)}`,
+      displayName: c.name,
+      gender: c.gender || "Any",
+      language: c.language || "Malayalam / English",
+      consentVersion: c.consentVersion || null,
+      consentAcceptedAt: c.consentAcceptedAt || null,
+      createdAt: null,
+    },
+    wallet: {
+      balance: Number(Number(c.balance || 0).toFixed(2)),
+      totalCredited: payments.filter((p) => p.status === "captured").reduce((s, p) => s + p.amountInr, 0),
+      totalSpent: Number(Number(c.totalSpent || 0).toFixed(2)),
+    },
+    calls,
+    payments,
+    transactions: [],
+  });
+}));
+
+app.post("/api/caller/update-profile", asyncRoute(async (req, res) => {
+  const { phone, sessionToken } = readCallerAuthHeaders(req);
+  const caller = await verifyCallerCredentials(phone, sessionToken);
+  if (!caller) return res.status(401).json({ error: "Unauthorized." });
+  const displayName = sanitizeChatText(req.body?.displayName || "", 24);
+  if (!displayName) return res.status(400).json({ error: "Display name is required (max 24 chars)." });
+  const validGenders = new Set(["Any", "Male", "Female", "Other"]);
+  const gender = validGenders.has(req.body?.gender) ? req.body.gender : (caller.gender || "Any");
+  const language = sanitizeChatText(req.body?.language || caller.language || "Malayalam / English", 30) || "Malayalam / English";
+  if (pgStore) {
+    await pgStore.updateCallerProfile({ phone, displayName, gender, language });
+  } else if (db.callers[phone]) {
+    db.callers[phone].name = displayName;
+    db.callers[phone].gender = gender;
+    db.callers[phone].language = language;
+    saveDb(db);
+  }
+  const liveSockId = callerSockets.get(phone);
+  const liveUser = liveSockId ? users.get(liveSockId) : null;
+  if (liveUser) {
+    liveUser.name = displayName;
+    liveUser.gender = gender;
+    liveUser.language = language;
+  }
+  return res.json({ ok: true, displayName, gender, language });
+}));
+
+app.post("/api/caller/delete-account", asyncRoute(async (req, res) => {
+  const { phone, sessionToken } = readCallerAuthHeaders(req);
+  const caller = await verifyCallerCredentials(phone, sessionToken);
+  if (!caller) return res.status(401).json({ error: "Unauthorized." });
+  if (isPhoneInActiveCall(phone)) {
+    return res.status(409).json({ error: "End your active call before deleting your account." });
+  }
+  if (pgStore) {
+    const delRes = await pgStore.anonymizeCallerAccount(phone);
+    if (!delRes.ok) return res.status(409).json({ error: delRes.error || "Unable to delete account." });
+  } else if (db.callers[phone]) {
+    const anonKey = `del_${sha256Hex(phone).slice(0, 14)}_${Date.now().toString(36)}`;
+    const old = db.callers[phone];
+    db.callers[anonKey] = { phone: anonKey, name: "Deleted User", balance: old.balance || 0, totalSpent: old.totalSpent || 0 };
+    delete db.callers[phone];
+    saveDb(db);
+  }
+  const liveSockId = callerSockets.get(phone);
+  if (liveSockId) {
+    const liveSock = io.sockets.sockets.get(liveSockId);
+    if (liveSock) {
+      liveSock.emit("session:replaced", { message: "Your account data has been anonymized & deleted." });
+      users.delete(liveSockId);
+      liveSock.disconnect(true);
+    }
+    callerSockets.delete(phone);
+  }
+  securityMonitor.record({
+    severity: "MEDIUM",
+    category: "data_principal_erasure",
+    title: "Caller DPDP account erasure completed",
+    summary: `Personal identifiers anonymized for ******${phone.slice(-4)}`,
+    affectedSystem: "dpdp_privacy",
+    accountAffected: true,
+    actionTaken: "Session revoked and PII anonymized (immutable ledger preserved)",
+    ipHash: hashIpForModeration(getClientIp(req)),
+    targetRef: `caller:******${phone.slice(-4)}`,
+  });
+  return res.json({ ok: true });
 }));
 
 function isRazorpayEnabled() {
@@ -598,6 +1017,10 @@ app.post("/api/payments/create-order", asyncRoute(async (req, res) => {
   if (!callerRecord) {
     return res.status(401).json({ error: "Session expired. Please sign in again." });
   }
+  const orderRate = checkRateLimit(ipRateLimits, `ord:${phone}`, 10, 10 * 60 * 1000);
+  if (!orderRate.allowed) {
+    return res.status(429).json({ error: "Too many payment order requests. Please wait a few minutes." });
+  }
   if (!ALLOWED_TOPUP_PACKS.has(amount)) {
     return res.status(400).json({ error: "Invalid coin pack amount." });
   }
@@ -616,6 +1039,7 @@ app.post("/api/payments/create-order", asyncRoute(async (req, res) => {
         receipt: `kc_${phone.slice(-4)}_${Date.now()}`,
         notes: { phone, packAmount: String(amount) },
       }),
+      signal: AbortSignal.timeout(8000),
     });
     const order = await rzpRes.json();
     if (!rzpRes.ok || !order.id) {
@@ -687,6 +1111,7 @@ async function fetchRazorpayPayment(paymentId) {
   const authHeader = Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString("base64");
   const res = await fetch(`${RAZORPAY_API_BASE}/v1/payments/${encodeURIComponent(paymentId)}`, {
     headers: { Authorization: `Basic ${authHeader}` },
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) {
     throw new Error(`Razorpay API HTTP ${res.status}`);
@@ -703,6 +1128,10 @@ app.post("/api/payments/verify", asyncRoute(async (req, res) => {
   const callerRecord = await verifyCallerCredentials(phone, sessionToken);
   if (!callerRecord) {
     return res.status(401).json({ error: "Session expired." });
+  }
+  const verifyRate = checkRateLimit(ipRateLimits, `payv:${phone}`, 20, 10 * 60 * 1000);
+  if (!verifyRate.allowed) {
+    return res.status(429).json({ error: "Too many payment verification attempts." });
   }
 
   const orderId = String(req.body.razorpay_order_id || "").trim();
@@ -725,6 +1154,18 @@ app.post("/api/payments/verify", asyncRoute(async (req, res) => {
     .digest("hex");
 
   if (!timingSafeEqualStr(signature, expectedSig)) {
+    securityMonitor.record({
+      severity: "CRITICAL",
+      category: "razorpay_signature_tamper",
+      title: "Invalid Razorpay checkout signature blocked",
+      summary: `Signature verification failed for order ${orderId}`,
+      affectedSystem: "payments_checkout",
+      accountAffected: true,
+      financialAffected: false,
+      actionTaken: "Rejected with HTTP 400 (no wallet credit)",
+      ipHash: hashIpForModeration(getClientIp(req)),
+      targetRef: orderId,
+    });
     return res.status(400).json({ error: "Payment signature verification failed." });
   }
 
@@ -744,6 +1185,18 @@ app.post("/api/payments/verify", asyncRoute(async (req, res) => {
     String(rzpPay.currency || "").toUpperCase() !== "INR" ||
     Number(rzpPay.amount) !== order.amount * 100
   ) {
+    securityMonitor.record({
+      severity: "HIGH",
+      category: "razorpay_api_mismatch",
+      title: "Razorpay API attributes mismatch rejected",
+      summary: `Order ${orderId} status=${rzpPay?.status} amount=${rzpPay?.amount} expected=${order.amount * 100}`,
+      affectedSystem: "payments_checkout",
+      accountAffected: true,
+      financialAffected: false,
+      actionTaken: "Rejected with HTTP 400 (no wallet credit)",
+      ipHash: hashIpForModeration(getClientIp(req)),
+      targetRef: orderId,
+    });
     return res.status(400).json({ error: "Razorpay payment attributes failed server verification." });
   }
 
@@ -797,6 +1250,17 @@ async function handleRazorpayWebhook(req, res) {
     .digest("hex");
 
   if (!timingSafeEqualStr(signature, expectedSig)) {
+    securityMonitor.record({
+      severity: "CRITICAL",
+      category: "webhook_invalid_signature",
+      title: "Forged or invalid Razorpay webhook signature rejected",
+      summary: `Rejected webhook event=${eventId} with invalid HMAC signature`,
+      affectedSystem: "payments_webhook",
+      financialAffected: false,
+      actionTaken: "Rejected with HTTP 401",
+      ipHash: hashIpForModeration(getClientIp(req)),
+      targetRef: eventId,
+    });
     return res.status(401).json({ error: "Invalid webhook signature." });
   }
 
@@ -1096,38 +1560,118 @@ async function recordAbuseReport({ source, reporterSocket, reportedSocket, repor
   }
 }
 
-function requireAdmin(req, res, next) {
+function verifyAdminPinAttempt(req, res, suppliedPin) {
   if (!db.adminPin) {
-    return res.status(503).json({ error: "Admin PIN is not configured on this server." });
+    res.status(503).json({ error: "Admin PIN is not configured on this server." });
+    return false;
   }
-
   const clientIp = getClientIp(req);
   const now = Date.now();
   const record = adminAuthFailures.get(clientIp);
   if (record && record.lockUntil > now) {
     const waitMin = Math.ceil((record.lockUntil - now) / 60000);
-    return res.status(429).json({
+    res.status(429).json({
       error: `Too many failed Admin PIN attempts. Locked for ~${waitMin} min.`,
     });
+    return false;
   }
-
-  const pin = String(req.headers["x-admin-pin"] || "");
-  if (!timingSafeEqualStr(pin, db.adminPin)) {
+  if (!timingSafeEqualStr(suppliedPin, db.adminPin)) {
     const failures = (record && record.lockUntil > 0 && record.lockUntil <= now ? 0 : record?.failures || 0) + 1;
     const lockUntil = failures >= ADMIN_MAX_FAILURES ? now + ADMIN_LOCKOUT_MS : 0;
     adminAuthFailures.set(clientIp, { failures, lockUntil });
     if (lockUntil) {
-      return res.status(429).json({
+      securityMonitor.record({
+        severity: "CRITICAL",
+        category: "admin_lockout",
+        title: "Admin login locked out after repeated invalid PIN attempts",
+        summary: `${failures} failed Admin PIN attempts triggered 15m lockout`,
+        affectedSystem: "admin_auth",
+        accountAffected: true,
+        actionTaken: "IP locked out for 15 minutes (HTTP 429)",
+        ipHash: hashIpForModeration(clientIp),
+      });
+      res.status(429).json({
         error: "Too many failed Admin PIN attempts. Locked out for 15 minutes.",
       });
+      return false;
     }
-    return res.status(401).json({ error: "Invalid Admin PIN" });
+    if (failures >= 3) {
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "admin_login_failed",
+        title: "Multiple failed Admin PIN login attempts",
+        summary: `Failed attempt #${failures} of ${ADMIN_MAX_FAILURES}`,
+        affectedSystem: "admin_auth",
+        actionTaken: "Rejected with HTTP 401",
+        ipHash: hashIpForModeration(clientIp),
+      });
+    }
+    res.status(401).json({ error: "Invalid Admin PIN" });
+    return false;
+  }
+  adminAuthFailures.delete(clientIp);
+  return true;
+}
+
+function requireAdmin(req, res, next) {
+  if (!db.adminPin) {
+    return res.status(503).json({ error: "Admin PIN is not configured on this server." });
   }
 
-  adminAuthFailures.delete(clientIp);
+  const authHeader = String(req.headers.authorization || "");
+  if (authHeader.startsWith("Bearer ")) {
+    const rawTok = authHeader.slice(7).trim();
+    const sess = rawTok ? adminSessions.get(sha256Hex(rawTok)) : null;
+    const now = Date.now();
+    if (sess && sess.expiresAt > now && now - sess.lastSeenAt <= ADMIN_SESSION_IDLE_MS) {
+      sess.lastSeenAt = now;
+      req.adminActor = sess.actor;
+      req.adminTokenHash = sha256Hex(rawTok);
+      return next();
+    }
+    return res.status(401).json({ error: "Admin session expired. Please sign in again." });
+  }
+
+  const pin = String(req.headers["x-admin-pin"] || "");
+  if (!verifyAdminPinAttempt(req, res, pin)) return;
   req.adminActor = "admin_pin_session";
   next();
 }
+
+app.post("/api/admin/login", asyncRoute(async (req, res) => {
+  const pin = String(req.body?.pin || req.headers["x-admin-pin"] || "");
+  if (!verifyAdminPinAttempt(req, res, pin)) return;
+  const rawTok = crypto.randomBytes(32).toString("hex");
+  const tokHash = sha256Hex(rawTok);
+  const now = Date.now();
+  const expiresAt = now + ADMIN_SESSION_MAX_MS;
+  adminSessions.set(tokHash, {
+    actor: "admin_pin_session",
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt,
+  });
+  if (pgStore) {
+    await pgStore.appendAdminAuditLog({
+      externalLogId: `adm_${now}_${crypto.randomBytes(3).toString("hex")}`,
+      action: "admin_login",
+      actor: "admin_pin_session",
+      target: "session",
+      details: "Signed in with Admin PIN (bearer session issued)",
+    });
+  } else {
+    appendAdminAuditLog("admin_login", "admin_pin_session", "session", "Signed in with Admin PIN");
+    saveDb(db);
+  }
+  return res.json({ ok: true, adminToken: rawTok, expiresAt });
+}));
+
+app.post("/api/admin/logout", requireAdmin, asyncRoute(async (req, res) => {
+  if (req.adminTokenHash) {
+    adminSessions.delete(req.adminTokenHash);
+  }
+  return res.json({ ok: true });
+}));
 
 app.get("/api/stranger/token", (req, res) => {
   const existing = String(req.headers["x-stranger-token"] || req.query.token || "").trim();
@@ -1146,7 +1690,22 @@ app.get("/api/stranger/token", (req, res) => {
 app.get("/api/admin/overview", requireAdmin, asyncRoute(async (req, res) => {
   if (pgStore) {
     try {
-      return res.json(await pgStore.getAdminOverviewAdmin());
+      const ov = await pgStore.getAdminOverviewAdmin();
+      if (!Array.isArray(ov.securityIncidents) || ov.securityIncidents.length === 0) {
+        ov.securityIncidents = await securityMonitor.listRecent(60);
+      }
+      if (Number(ov.stats?.walletMismatches || 0) > 0) {
+        securityMonitor.record({
+          severity: "CRITICAL",
+          category: "wallet_reconciliation_mismatch",
+          title: "Wallet balance vs transaction ledger mismatch detected",
+          summary: `Detected ${ov.stats.walletMismatches} wallet mismatch(es)`,
+          affectedSystem: "postgres_ledger",
+          financialAffected: true,
+          actionTaken: "Flagged in Admin Overview",
+        });
+      }
+      return res.json(ov);
     } catch (err) {
       return res.status(500).json({ error: "Failed to load admin overview." });
     }
@@ -1256,6 +1815,7 @@ app.get("/api/admin/overview", requireAdmin, asyncRoute(async (req, res) => {
       pendingReports: (db.reports || []).filter((r) => !r.status || r.status === "pending").length,
       capturedPaymentsTotal: Number(capturedPaymentsTotal.toFixed(2)),
       pendingPaymentOrders: paymentsList.filter((p) => p.status !== "captured").length,
+      walletMismatches: 0,
     },
     hosts: hostsList,
     callers: callersList,
@@ -1266,6 +1826,7 @@ app.get("/api/admin/overview", requireAdmin, asyncRoute(async (req, res) => {
     restrictions,
     restrictedCount: restrictions.length,
     auditLogs: (db.adminAuditLogs || []).slice(0, 60),
+    securityIncidents: await securityMonitor.listRecent(60),
   });
 }));
 
@@ -1410,6 +1971,10 @@ app.post("/api/admin/hosts", requireAdmin, asyncRoute(async (req, res) => {
     return res.status(400).json({ error: "Host Code and Display Name are required." });
   }
   const hostPin = String(req.body.hostPin || "").trim();
+  const WEAK_HOST_PINS = new Set(["000000", "111111", "123456", "654321", "123123", "999999"]);
+  if (hostPin.length < 6 || WEAK_HOST_PINS.has(hostPin)) {
+    return res.status(400).json({ error: "A strong Host PIN of at least 6 characters is required." });
+  }
   const validGenders = new Set(["Female", "Male", "Other"]);
   const cleanGender = validGenders.has(req.body.gender) ? req.body.gender : "Female";
   const cleanLang = String(req.body.language || "Malayalam / English").trim().slice(0, 40) || "Malayalam / English";
@@ -1545,6 +2110,60 @@ app.post("/api/admin/hosts/:code/rate", requireAdmin, asyncRoute(async (req, res
       hostSessionToken: undefined,
     });
     broadcastHosts();
+  }
+
+  return res.json({ ok: true, host: safeUpdatedHost });
+}));
+
+app.post("/api/admin/hosts/:code/reset-pin", requireAdmin, asyncRoute(async (req, res) => {
+  const code = String(req.params.code || "").trim().toUpperCase();
+  const newPin = String(req.body?.hostPin || req.body?.newPin || "").trim();
+  const WEAK_HOST_PINS = new Set(["000000", "111111", "123456", "654321", "123123", "999999"]);
+  if (newPin.length < 6 || newPin.length > 24 || WEAK_HOST_PINS.has(newPin)) {
+    return res.status(400).json({ error: "A strong Host PIN (6–24 characters, non-trivial) is required." });
+  }
+  const newHash = hashHostPin(newPin);
+  let safeUpdatedHost;
+  if (pgStore) {
+    safeUpdatedHost = await pgStore.updateHostPinAdmin({ code, pinHash: newHash, actor: req.adminActor });
+    if (!safeUpdatedHost) return res.status(404).json({ error: "Host not found" });
+  } else {
+    const host = db.hosts[code];
+    if (!host) return res.status(404).json({ error: "Host not found" });
+    host.hostPinHash = newHash;
+    appendAdminAuditLog("host_pin_reset", req.adminActor, code, "Host PIN rotated by Admin (salted scrypt hash updated)");
+    saveDb(db);
+    const { hostPinHash, ...rest } = host;
+    safeUpdatedHost = { ...rest, hasPin: Boolean(hostPinHash) };
+  }
+
+  hostAuthFailures.delete(`code:${code}`);
+  securityMonitor.record({
+    severity: "MEDIUM",
+    category: "host_pin_reset",
+    title: "Host PIN reset by Admin",
+    summary: `Admin rotated Host PIN hash for ${code}`,
+    affectedSystem: "admin_hosts",
+    accountAffected: true,
+    actionTaken: "Updated salted scrypt hash and cleared lockouts",
+    ipHash: hashIpForModeration(getClientIp(req)),
+    targetRef: code.slice(0, 32),
+  });
+
+  // Invalidate any idle live host socket so stale sessions must sign in with the new PIN
+  const liveSockId = hostSockets.get(code);
+  if (liveSockId) {
+    const liveUser = users.get(liveSockId);
+    if (liveUser && !liveUser.currentCallId) {
+      const sockObj = io.sockets.sockets.get(liveSockId);
+      if (sockObj) {
+        sockObj.emit("session:replaced", { message: "Your Host PIN was reset by Admin. Please sign in with your new PIN." });
+        users.delete(liveSockId);
+        sockObj.disconnect(true);
+      }
+      hostSockets.delete(code);
+      broadcastHosts();
+    }
   }
 
   return res.json({ ok: true, host: safeUpdatedHost });
@@ -1955,32 +2574,77 @@ io.on("connection", (socket) => {
     if (role === "host") {
       const clientIp = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "unknown").split(",")[0].trim();
       const now = Date.now();
-      const failRec = hostAuthFailures.get(clientIp);
-      if (failRec && failRec.lockUntil > now) {
+      const code = String(payload.hostCode || "").trim().toUpperCase();
+      const ipFailKey = `ip:${clientIp}`;
+      const codeFailKey = code ? `code:${code}` : "";
+      const ipFailRec = hostAuthFailures.get(ipFailKey);
+      const codeFailRec = codeFailKey ? hostAuthFailures.get(codeFailKey) : null;
+      if ((ipFailRec && ipFailRec.lockUntil > now) || (codeFailRec && codeFailRec.lockUntil > now)) {
         socket.emit("register:error", {
           message: "Too many failed host login attempts. Please wait 15 minutes.",
         });
         return;
       }
 
-      const code = String(payload.hostCode || "").trim().toUpperCase();
       const hostRecord = pgStore ? await pgStore.getHostByCode(code) : db.hosts[code];
-      const pinMatches = hostRecord
-        ? (!hostRecord.hostPinHash || verifyHostPin(payload.hostPin, hostRecord.hostPinHash))
-        : false;
-
-      if (!hostRecord || !pinMatches) {
-        const failures = (failRec && failRec.lockUntil > 0 && failRec.lockUntil <= now ? 0 : failRec?.failures || 0) + 1;
-        const lockUntil = failures >= ADMIN_MAX_FAILURES ? now + ADMIN_LOCKOUT_MS : 0;
-        hostAuthFailures.set(clientIp, { failures, lockUntil });
+      const hasStoredPinHash = Boolean(hostRecord && hostRecord.hostPinHash);
+      if (hostRecord && !hasStoredPinHash) {
+        securityMonitor.record({
+          severity: "HIGH",
+          category: "host_missing_pin_blocked",
+          title: "Blocked login to host account missing PIN hash",
+          summary: `Rejected host login for ${code} because no hostPinHash is configured.`,
+          affectedSystem: "auth_host",
+          accountAffected: true,
+          actionTaken: "Rejected login cleanly",
+          ipHash: hashIpForModeration(clientIp),
+          targetRef: code.slice(0, 32),
+        });
         socket.emit("register:error", {
-          message: !hostRecord
-            ? "Invalid Host Invite Code. Ask the KochiConnect Admin for your code."
-            : "Invalid Host PIN for this Invite Code.",
+          message: "Host PIN is not configured. Ask the KochiConnect Admin to set your 6+ character PIN.",
         });
         return;
       }
-      hostAuthFailures.delete(clientIp);
+
+      const pinMatches = hasStoredPinHash && verifyHostPin(payload.hostPin, hostRecord.hostPinHash);
+
+      if (!hostRecord || !pinMatches) {
+        const ipFailures = (ipFailRec && ipFailRec.lockUntil > 0 && ipFailRec.lockUntil <= now ? 0 : ipFailRec?.failures || 0) + 1;
+        const ipLockUntil = ipFailures >= ADMIN_MAX_FAILURES ? now + ADMIN_LOCKOUT_MS : 0;
+        hostAuthFailures.set(ipFailKey, { failures: ipFailures, lockUntil: ipLockUntil });
+
+        let codeLockUntil = 0;
+        if (codeFailKey) {
+          const codeFailures = (codeFailRec && codeFailRec.lockUntil > 0 && codeFailRec.lockUntil <= now ? 0 : codeFailRec?.failures || 0) + 1;
+          codeLockUntil = codeFailures >= ADMIN_MAX_FAILURES ? now + ADMIN_LOCKOUT_MS : 0;
+          hostAuthFailures.set(codeFailKey, { failures: codeFailures, lockUntil: codeLockUntil });
+        }
+
+        const lockUntil = Math.max(ipLockUntil, codeLockUntil);
+        securityMonitor.record({
+          severity: lockUntil ? "HIGH" : "MEDIUM",
+          category: lockUntil ? "host_login_lockout" : "host_login_failed",
+          title: lockUntil ? "Host login locked out after brute-force attempts" : "Failed host login attempt",
+          summary: lockUntil
+            ? "Host authentication locked out after repeated failed attempts (IP/Code)."
+            : "Failed host invite code or PIN attempt.",
+          affectedSystem: "auth_host",
+          accountAffected: true,
+          actionTaken: lockUntil ? "Locked out for 15 minutes" : "Rejected host login",
+          ipHash: hashIpForModeration(clientIp),
+          targetRef: String(code || "unknown").slice(0, 32),
+        });
+        socket.emit("register:error", {
+          message: lockUntil
+            ? "Too many failed host login attempts. Locked for 15 minutes."
+            : !hostRecord
+              ? "Invalid Host Invite Code. Ask the KochiConnect Admin for your code."
+              : "Invalid Host PIN for this Invite Code.",
+        });
+        return;
+      }
+      hostAuthFailures.delete(ipFailKey);
+      if (codeFailKey) hostAuthFailures.delete(codeFailKey);
 
       const hostStatus = String(hostRecord.status || "approved").toLowerCase();
       if (hostStatus !== "approved") {
@@ -2136,8 +2800,24 @@ io.on("connection", (socket) => {
   }));
 
   socket.on("wallet:topup", safeSocket(socket, "call:error", async ({ amount }) => {
-    if (isRazorpayEnabled()) {
-      socket.emit("call:error", { message: "Use UPI Checkout to top up your wallet." });
+    if (IS_PRODUCTION || isRazorpayEnabled()) {
+      if (IS_PRODUCTION) {
+        securityMonitor.record({
+          severity: "HIGH",
+          category: "prod_demo_topup_blocked",
+          title: "Blocked unauthorized wallet:topup attempt in production",
+          summary: "Rejected demo wallet:topup socket request while running in production mode.",
+          affectedSystem: "payments_wallet",
+          accountAffected: true,
+          actionTaken: "Blocked wallet:topup with error",
+          targetRef: socket.id,
+        });
+      }
+      socket.emit("call:error", {
+        message: isRazorpayEnabled()
+          ? "Use UPI Checkout to top up your wallet."
+          : "Wallet top-ups are disabled until live payment checkout is active.",
+      });
       return;
     }
     const user = users.get(socket.id);
@@ -2164,6 +2844,24 @@ io.on("connection", (socket) => {
   socket.on("host:toggle", ({ online }) => {
     const user = users.get(socket.id);
     if (!user || user.role !== "host") return;
+    if (
+      !user.hostSessionToken ||
+      !socket.data.hostSessionToken ||
+      !timingSafeEqualStr(user.hostSessionToken, socket.data.hostSessionToken)
+    ) {
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "unauthorized_host_toggle",
+        title: "Unauthorized host toggle blocked",
+        summary: "Host online toggle attempted without matching host session token.",
+        affectedSystem: "realtime_socket",
+        accountAffected: true,
+        actionTaken: "Rejected host:toggle",
+        targetRef: user.hostCode || "host",
+      });
+      socket.emit("call:error", { message: "Host session verification failed. Please sign in again." });
+      return;
+    }
     user.online = Boolean(online);
     socket.emit("user:registered", {
       ...user,
@@ -2171,6 +2869,53 @@ io.on("connection", (socket) => {
     });
     broadcastHosts();
   });
+
+  socket.on("host:get_history", safeSocket(socket, "call:error", async () => {
+    const user = users.get(socket.id);
+    if (
+      !user ||
+      user.role !== "host" ||
+      !user.hostCode ||
+      user.hostCode !== socket.data.hostCode ||
+      !user.hostSessionToken ||
+      !socket.data.hostSessionToken ||
+      !timingSafeEqualStr(user.hostSessionToken, socket.data.hostSessionToken)
+    ) {
+      socket.emit("call:error", { message: "Host session verification failed." });
+      return;
+    }
+    if (pgStore) {
+      const data = await pgStore.getHostMyData(user.hostCode);
+      socket.emit("host:history", {
+        calls: data?.calls || [],
+        payouts: data?.payouts || [],
+      });
+      return;
+    }
+    const calls = (db.calls || [])
+      .filter((c) => c.hostCode === user.hostCode)
+      .slice(-30)
+      .reverse()
+      .map((c) => ({
+        id: c.id,
+        callerName: c.callerName || "Caller",
+        durationSeconds: Number(c.durationSec ?? c.durationSeconds ?? 0),
+        hostEarned: Number(c.hostEarned || 0),
+        status: c.status,
+        endedAt: c.endedAt || c.createdAt,
+      }));
+    const payouts = (db.payouts || [])
+      .filter((p) => p.hostCode === user.hostCode)
+      .slice(-20)
+      .reverse()
+      .map((p) => ({
+        id: p.id,
+        amount: Number(p.amount || 0),
+        reference: p.reference || p.note || "",
+        createdAt: p.createdAt,
+      }));
+    socket.emit("host:history", { calls, payouts });
+  }));
 
   socket.on("call:request", safeSocket(socket, "call:error", async ({ hostId, genderFilter } = {}) => {
     const reqLimit = checkRateLimit(socketRateLimits, `${socket.id}:call_req`, 10, 60 * 1000);
@@ -2299,6 +3044,28 @@ io.on("connection", (socket) => {
   socket.on("call:accept", safeSocket(socket, "call:error", async ({ callId }) => {
     const call = activeCalls.get(callId);
     if (!call || call.hostId !== socket.id || call.status !== "ringing") return;
+    const hostUser = users.get(socket.id);
+    if (
+      !hostUser ||
+      hostUser.role !== "host" ||
+      hostUser.hostCode !== call.hostCode ||
+      !hostUser.hostSessionToken ||
+      !socket.data.hostSessionToken ||
+      !timingSafeEqualStr(hostUser.hostSessionToken, socket.data.hostSessionToken)
+    ) {
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "unauthorized_call_accept",
+        title: "Unauthorized call acceptance blocked",
+        summary: "Call accept blocked due to missing or mismatched host session token.",
+        affectedSystem: "realtime_call",
+        accountAffected: true,
+        actionTaken: "Rejected call:accept",
+        targetRef: call.hostCode || String(callId),
+      });
+      socket.emit("call:error", { message: "Host session verification failed. Please sign in again." });
+      return;
+    }
 
     if (call.ringTimer) {
       clearTimeout(call.ringTimer);
@@ -2479,6 +3246,15 @@ io.on("connection", (socket) => {
     const call = activeCalls.get(callId);
     if (!call) return;
     if (socket.id !== call.callerId && socket.id !== call.hostId) {
+      securityMonitor.record({
+        severity: "HIGH",
+        category: "unauthorized_call_action",
+        title: "Unauthorized call reject blocked",
+        summary: "Unauthorized socket attempted call:reject on another user's call.",
+        affectedSystem: "realtime_call",
+        actionTaken: "Rejected call:reject",
+        targetRef: String(callId),
+      });
       socket.emit("call:error", { message: "Unauthorized call action." });
       return;
     }
@@ -2536,7 +3312,20 @@ io.on("connection", (socket) => {
     if (!call || (call.status !== "connecting" && call.status !== "active")) return;
     if (socket.id !== call.callerId && socket.id !== call.hostId) return;
     const expectedPeerId = socket.id === call.callerId ? call.hostId : call.callerId;
-    if (!payload || typeof payload !== "object" || payload.to !== expectedPeerId) return;
+    if (!payload || typeof payload !== "object" || payload.to !== expectedPeerId) {
+      if (payload && typeof payload === "object" && payload.to) {
+        securityMonitor.record({
+          severity: "HIGH",
+          category: "webrtc_signal_spoof_attempt",
+          title: "WebRTC signaling spoof attempt blocked",
+          summary: "Blocked WebRTC signal targeting non-participant peer.",
+          affectedSystem: "realtime_audio",
+          actionTaken: "Signal dropped",
+          targetRef: String(payload.to).slice(0, 64),
+        });
+      }
+      return;
+    }
 
     const sigLimit = checkRateLimit(socketRateLimits, `${socket.id}:webrtc_sig`, 80, 10 * 1000);
     if (!sigLimit.allowed) {
@@ -2634,10 +3423,28 @@ io.on("connection", (socket) => {
     const currentVerified = verifySignedAnonToken(socket.data.strangerToken || socket.handshake?.auth?.strangerToken);
     const nextVerified = verifySignedAnonToken(token);
     if (!nextVerified) {
+      securityMonitor.record({
+        severity: "MEDIUM",
+        category: "forged_stranger_token",
+        title: "Forged anonymous stranger token rejected",
+        summary: "Rejected invalid or forged anonymous stranger token.",
+        affectedSystem: "stranger_chat",
+        actionTaken: "Rejected token bind",
+        targetRef: "stranger:bind",
+      });
       socket.emit("call:error", { message: "Invalid anonymous session token." });
       return;
     }
     if (currentVerified && currentVerified !== nextVerified) {
+      securityMonitor.record({
+        severity: "MEDIUM",
+        category: "stranger_identity_switch_attempt",
+        title: "Stranger identity switch attempt blocked",
+        summary: "Blocked attempt to switch anonymous stranger identity mid-session.",
+        affectedSystem: "stranger_chat",
+        actionTaken: "Rejected identity switch",
+        targetRef: "stranger:bind",
+      });
       socket.emit("call:error", { message: "Cannot switch anonymous identity mid-session." });
       return;
     }
@@ -2842,7 +3649,36 @@ io.on("connection", (socket) => {
   });
 });
 
+function enforceStagingIsolationGuard(env = process.env) {
+  if (String(env.STAGING_ISOLATION_MODE || "").trim().toLowerCase() !== "true") {
+    return;
+  }
+  const dbUrl = String(env.DATABASE_URL || "").trim();
+  const forbiddenDb = [
+    /vojxgbcqfyxygmrvizjj/i,
+    /zvzagigjarwkrrwtcdqb/i,
+    /umtnkilehgczngkyxhnm/i,
+    /supabase\.co/i,
+    /pooler\.supabase\.com/i,
+  ];
+  for (const pat of forbiddenDb) {
+    if (pat.test(dbUrl)) {
+      throw new Error("STAGING_ISOLATION_ABORT: Refusing to connect staging service to Supabase / production / Calorie DT database.");
+    }
+  }
+  if (String(env.SUPABASE_URL || "").trim() || String(env.SUPABASE_SERVICE_KEY || "").trim()) {
+    throw new Error("STAGING_ISOLATION_ABORT: SUPABASE_URL and SUPABASE_SERVICE_KEY must be empty in STAGING_ISOLATION_MODE.");
+  }
+  if (/^rzp_live_/i.test(String(env.RAZORPAY_KEY_ID || "").trim())) {
+    throw new Error("STAGING_ISOLATION_ABORT: Live Razorpay keys (rzp_live_*) are forbidden in STAGING_ISOLATION_MODE.");
+  }
+  if (String(env.FAST2SMS_API_KEY || "").trim()) {
+    throw new Error("STAGING_ISOLATION_ABORT: FAST2SMS_API_KEY is forbidden in STAGING_ISOLATION_MODE to prevent real customer SMS.");
+  }
+}
+
 async function startApplication() {
+  enforceStagingIsolationGuard();
   db = await initDb();
   if (pgStore) {
     runtimeAnonSecret = await pgStore.getOrCreateAnonSecret();
@@ -2861,6 +3697,19 @@ async function startApplication() {
       }
       if (fixedStaleCalls) saveDb(db);
     }
+  }
+  const configuredAdminPin = process.env.ADMIN_PIN || db?.adminPin || "";
+  if (IS_PRODUCTION && (!configuredAdminPin || String(configuredAdminPin).length < 6 || ["1234", "0000", "2468"].includes(String(configuredAdminPin)))) {
+    securityMonitor.record({
+      severity: "HIGH",
+      category: "weak_admin_pin_config",
+      title: "Weak or missing production ADMIN_PIN",
+      summary: "Production ADMIN_PIN is missing, shorter than 6 characters, or uses a weak default.",
+      affectedSystem: "admin_auth",
+      accountAffected: true,
+      actionTaken: "Logged security warning at startup",
+      targetRef: "ADMIN_PIN",
+    });
   }
   const hasTurn = (await getDynamicIceServers()).some((s) => String(s.urls).includes("turn:") || String(s.urls).includes("turns:"));
   server.listen(PORT, () => {
@@ -2885,6 +3734,7 @@ module.exports = {
   server,
   io,
   startApplication,
+  enforceStagingIsolationGuard,
   endCall,
   startBilling,
   users,

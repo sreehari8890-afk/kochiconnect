@@ -1,4 +1,6 @@
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 
 function sha256Hex(value) {
   return crypto.createHash("sha256").update(String(value || ""), "utf8").digest("hex");
@@ -16,13 +18,39 @@ function maskPhone(rawPhone) {
   return s.length >= 4 ? `******${s.slice(-4)}` : s;
 }
 
+function resolvePgCaCert(connectionString = "") {
+  const inlineCa = String(process.env.PG_CA_CERT || "").trim();
+  if (inlineCa) {
+    return inlineCa.replace(/\\n/g, "\n");
+  }
+  const explicitPath = String(process.env.PG_CA_CERT_PATH || "").trim();
+  if (explicitPath && fs.existsSync(explicitPath)) {
+    return fs.readFileSync(explicitPath, "utf8");
+  }
+  if (/supabase\.(co|com)/i.test(String(connectionString || ""))) {
+    const supabaseCaPath = path.join(__dirname, "certs", "prod-ca-2021.crt");
+    if (fs.existsSync(supabaseCaPath)) {
+      return fs.readFileSync(supabaseCaPath, "utf8");
+    }
+  }
+  return null;
+}
+
 function buildPgPoolConfig(connectionString) {
   const conn = String(connectionString || "").trim();
   if (!conn) {
     throw new Error("DATABASE_URL is required when DB_MODE=postgres");
   }
   const isLocal = /localhost|127\.0\.0\.1/i.test(conn);
-  const ssl = !isLocal && process.env.PG_SSL !== "false" ? { rejectUnauthorized: false } : false;
+  let ssl = false;
+  if (!isLocal && process.env.PG_SSL !== "false") {
+    const allowInsecure = process.env.PG_SSL_INSECURE === "true";
+    const ca = resolvePgCaCert(conn);
+    ssl = {
+      rejectUnauthorized: !allowInsecure,
+      ...(ca ? { ca } : {}),
+    };
+  }
   return {
     connectionString: conn,
     max: Number(process.env.PG_POOL_MAX || 15),
@@ -135,8 +163,17 @@ function createPostgresStore(options = {}) {
     await query("delete from public.otp_challenges where phone = $1", [phone]);
   }
 
-  async function upsertCallerLogin({ phone, displayName, sessionToken, signupBonus = 0 }) {
+  async function upsertCallerLogin({
+    phone,
+    displayName,
+    sessionToken,
+    signupBonus = 0,
+    consentVersion = "",
+    consentAcceptedAt = null,
+    consentIpHash = "",
+  }) {
     const tokenHash = sha256Hex(sessionToken);
+    const withConsent = await hasConsentColumns();
     return withTransaction(async (client) => {
       const existing = await client.query(
         "select id, phone, display_name from public.users where phone = $1 for update",
@@ -149,26 +186,48 @@ function createPostgresStore(options = {}) {
       if (existing.rows.length === 0) {
         isNew = true;
         finalName = displayName || `User${phone.slice(-4)}`;
-        const uRes = await client.query(
-          `insert into public.users(phone, display_name, session_token_hash, session_token_updated_at)
-           values ($1, $2, $3, now())
-           returning id`,
-          [phone, finalName, tokenHash]
-        );
+        const uRes = withConsent
+          ? await client.query(
+              `insert into public.users(phone, display_name, session_token_hash, session_token_updated_at, consent_version, consent_accepted_at, consent_ip_hash)
+               values ($1, $2, $3, now(), $4, $5, $6)
+               returning id`,
+              [phone, finalName, tokenHash, consentVersion || null, consentAcceptedAt || new Date().toISOString(), consentIpHash || null]
+            )
+          : await client.query(
+              `insert into public.users(phone, display_name, session_token_hash, session_token_updated_at)
+               values ($1, $2, $3, now())
+               returning id`,
+              [phone, finalName, tokenHash]
+            );
         userId = uRes.rows[0].id;
         await client.query("insert into public.wallets(user_id, balance) values ($1, 0.00)", [userId]);
       } else {
         userId = existing.rows[0].id;
         finalName = displayName || existing.rows[0].display_name;
-        await client.query(
-          `update public.users
-           set display_name = $2,
-               session_token_hash = $3,
-               session_token_updated_at = now(),
-               updated_at = now()
-           where id = $1`,
-          [userId, finalName, tokenHash]
-        );
+        if (withConsent && consentVersion) {
+          await client.query(
+            `update public.users
+             set display_name = $2,
+                 session_token_hash = $3,
+                 session_token_updated_at = now(),
+                 consent_version = $4,
+                 consent_accepted_at = coalesce($5::timestamptz, now()),
+                 consent_ip_hash = $6,
+                 updated_at = now()
+             where id = $1`,
+            [userId, finalName, tokenHash, consentVersion, consentAcceptedAt, consentIpHash || null]
+          );
+        } else {
+          await client.query(
+            `update public.users
+             set display_name = $2,
+                 session_token_hash = $3,
+                 session_token_updated_at = now(),
+                 updated_at = now()
+             where id = $1`,
+            [userId, finalName, tokenHash]
+          );
+        }
       }
 
       if (isNew && Number(signupBonus) > 0) {
@@ -189,10 +248,44 @@ function createPostgresStore(options = {}) {
     });
   }
 
+  const CALLER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  let securityTableAvailable = null;
+  let consentColumnsAvailable = null;
+
+  async function hasConsentColumns() {
+    if (consentColumnsAvailable !== null) return consentColumnsAvailable;
+    try {
+      const r = await query(
+        "select count(*)::int as cnt from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name in ('consent_version', 'consent_accepted_at')"
+      );
+      consentColumnsAvailable = Number(r.rows[0]?.cnt || 0) >= 2;
+    } catch {
+      consentColumnsAvailable = false;
+    }
+    return consentColumnsAvailable;
+  }
+
+  async function hasSecurityIncidentsTable() {
+    if (securityTableAvailable !== null) return securityTableAvailable;
+    try {
+      const r = await query("select to_regclass('public.security_incidents') as tbl");
+      securityTableAvailable = Boolean(r.rows[0]?.tbl);
+    } catch {
+      securityTableAvailable = false;
+    }
+    return securityTableAvailable;
+  }
+
+  async function checkHealth() {
+    await query("select 1 as ok");
+    return true;
+  }
+
   async function verifyCallerSession(phone, rawSessionToken) {
     if (!phone || !rawSessionToken) return null;
     const res = await query(
-      `select u.id, u.phone, u.display_name, u.session_token_hash, w.id as wallet_id, w.balance, w.total_spent
+      `select u.id, u.phone, u.display_name, u.gender, u.language, u.session_token_hash, u.session_token_updated_at,
+              w.id as wallet_id, w.balance, w.total_spent
        from public.users u
        join public.wallets w on w.user_id = u.id
        where u.phone = $1`,
@@ -201,14 +294,285 @@ function createPostgresStore(options = {}) {
     const row = res.rows[0];
     if (!row || !row.session_token_hash) return null;
     if (!timingSafeEqualStr(sha256Hex(rawSessionToken), row.session_token_hash)) return null;
+    if (row.session_token_updated_at) {
+      const updatedMs = new Date(row.session_token_updated_at).getTime();
+      if (Number.isFinite(updatedMs) && Date.now() - updatedMs > CALLER_SESSION_TTL_MS) {
+        return null;
+      }
+    }
     return {
       id: row.id,
       phone: row.phone,
       name: row.display_name,
+      gender: row.gender || "Any",
+      language: row.language || "Malayalam / English",
       walletId: row.wallet_id,
       balance: Number(row.balance || 0),
       totalSpent: Number(row.total_spent || 0),
     };
+  }
+
+  async function revokeCallerSession(phone) {
+    if (!phone) return false;
+    const res = await query(
+      "update public.users set session_token_hash = null, session_token_updated_at = null, updated_at = now() where phone = $1",
+      [phone]
+    );
+    return res.rowCount > 0;
+  }
+
+  async function getCallerMyData(phone) {
+    const withConsent = await hasConsentColumns();
+    const uRes = await query(
+      withConsent
+        ? `select u.id, u.phone, u.display_name, u.gender, u.language, u.created_at,
+                  u.consent_version, u.consent_accepted_at,
+                  w.balance, w.total_credited, w.total_spent
+           from public.users u
+           join public.wallets w on w.user_id = u.id
+           where u.phone = $1`
+        : `select u.id, u.phone, u.display_name, u.gender, u.language, u.created_at,
+                  w.balance, w.total_credited, w.total_spent
+           from public.users u
+           join public.wallets w on w.user_id = u.id
+           where u.phone = $1`,
+      [phone]
+    );
+    const u = uRes.rows[0];
+    if (!u) return null;
+    const [callsRes, payRes, txRes] = await Promise.all([
+      query(
+        `select external_call_id as id, host_name_snapshot as host_name, rate_per_min, status,
+                duration_sec, total_charged, started_at, ended_at, created_at
+         from public.calls
+         where caller_user_id = $1
+         order by created_at desc limit 50`,
+        [u.id]
+      ),
+      query(
+        `select razorpay_order_id, razorpay_payment_id, amount_inr, currency, status, created_at, credited_at
+         from public.payments
+         where user_id = $1
+         order by created_at desc limit 50`,
+        [u.id]
+      ),
+      query(
+        `select tx_type, direction, amount, balance_before, balance_after, reference_id, created_at
+         from public.transactions
+         where user_id = $1
+         order by created_at desc limit 50`,
+        [u.id]
+      ),
+    ]);
+    return {
+      profile: {
+        phoneMasked: maskPhone(u.phone),
+        displayName: u.display_name,
+        gender: u.gender,
+        language: u.language,
+        consentVersion: u.consent_version || null,
+        consentAcceptedAt: u.consent_accepted_at || null,
+        createdAt: u.created_at,
+      },
+      wallet: {
+        balance: Number(Number(u.balance || 0).toFixed(2)),
+        totalCredited: Number(Number(u.total_credited || 0).toFixed(2)),
+        totalSpent: Number(Number(u.total_spent || 0).toFixed(2)),
+      },
+      calls: callsRes.rows.map((c) => ({
+        id: c.id,
+        hostName: c.host_name,
+        ratePerMin: Number(c.rate_per_min),
+        status: c.status,
+        durationSec: Number(c.duration_sec || 0),
+        totalCharged: Number(c.total_charged || 0),
+        startedAt: c.started_at,
+        endedAt: c.ended_at,
+        createdAt: c.created_at,
+      })),
+      payments: payRes.rows.map((p) => ({
+        orderId: p.razorpay_order_id,
+        paymentId: p.razorpay_payment_id || "",
+        amountInr: Number(p.amount_inr || 0),
+        currency: p.currency || "INR",
+        status: p.status,
+        createdAt: p.created_at,
+        creditedAt: p.credited_at,
+      })),
+      transactions: txRes.rows.map((t) => ({
+        txType: t.tx_type,
+        direction: t.direction,
+        amount: Number(t.amount || 0),
+        balanceBefore: Number(t.balance_before || 0),
+        balanceAfter: Number(t.balance_after || 0),
+        referenceId: t.reference_id || "",
+        createdAt: t.created_at,
+      })),
+    };
+  }
+
+  async function updateCallerProfile({ phone, displayName, gender, language }) {
+    const res = await query(
+      `update public.users
+       set display_name = $2,
+           gender = $3,
+           language = $4,
+           updated_at = now()
+       where phone = $1
+       returning display_name, gender, language`,
+      [phone, displayName, gender, language]
+    );
+    return res.rows[0] || null;
+  }
+
+  async function anonymizeCallerAccount(phone) {
+    const anonPhone = `del_${sha256Hex(phone).slice(0, 14)}_${Date.now().toString(36)}`;
+    const withConsent = await hasConsentColumns();
+    return withTransaction(async (client) => {
+      const uRes = await client.query("select id from public.users where phone = $1 for update", [phone]);
+      if (uRes.rows.length === 0) return { ok: false, error: "Account not found." };
+      const uid = uRes.rows[0].id;
+      const actRes = await client.query(
+        "select 1 from public.calls where caller_user_id = $1 and status in ('ringing','connecting','active') and ended_at is null limit 1",
+        [uid]
+      );
+      if (actRes.rows.length > 0) {
+        return { ok: false, error: "Cannot delete account while a call is active." };
+      }
+      await client.query(
+        withConsent
+          ? `update public.users
+             set phone = $2,
+                 display_name = 'Deleted User',
+                 gender = 'Any',
+                 language = 'Redacted',
+                 session_token_hash = null,
+                 session_token_updated_at = null,
+                 consent_ip_hash = null,
+                 updated_at = now()
+             where id = $1`
+          : `update public.users
+             set phone = $2,
+                 display_name = 'Deleted User',
+                 gender = 'Any',
+                 language = 'Redacted',
+                 session_token_hash = null,
+                 session_token_updated_at = null,
+                 updated_at = now()
+             where id = $1`,
+        [uid, anonPhone]
+      );
+      await client.query("delete from public.otp_challenges where phone = $1", [phone]);
+      return { ok: true, userId: uid };
+    });
+  }
+
+  async function getHostMyData(hostCode) {
+    const code = String(hostCode || "").trim().toUpperCase();
+    const hRes = await query(
+      `select id, code, display_name, rate_per_min, commission_rate, status, upi_id,
+              total_earned, total_paid, total_seconds, total_minutes
+       from public.hosts where code = $1`,
+      [code]
+    );
+    const h = hRes.rows[0];
+    if (!h) return null;
+    const [callsRes, payoutsRes] = await Promise.all([
+      query(
+        `select external_call_id as id, caller_name_snapshot as caller_name, status,
+                duration_sec, host_earned, ended_at, created_at
+         from public.calls where host_id = $1 order by created_at desc limit 40`,
+        [h.id]
+      ),
+      query(
+        `select amount, upi_id_snapshot, payout_type, status, notes, created_at
+         from public.payouts where host_id = $1 order by created_at desc limit 40`,
+        [h.id]
+      ),
+    ]);
+    return {
+      host: {
+        code: h.code,
+        displayName: h.display_name,
+        ratePerMin: Number(h.rate_per_min),
+        commissionPct: Math.round(Number(h.commission_rate || 0.4) * 100),
+        totalEarned: Number(h.total_earned || 0),
+        totalPaid: Number(h.total_paid || 0),
+        unpaid: Math.max(0, Number((Number(h.total_earned || 0) - Number(h.total_paid || 0)).toFixed(2))),
+        totalMinutes: Number(h.total_minutes || 0),
+      },
+      calls: callsRes.rows.map((c) => ({
+        id: c.id,
+        callerName: c.caller_name,
+        status: c.status,
+        durationSec: Number(c.duration_sec || 0),
+        hostEarned: Number(c.host_earned || 0),
+        endedAt: c.ended_at,
+        createdAt: c.created_at,
+      })),
+      payouts: payoutsRes.rows.map((p) => ({
+        amount: Number(p.amount || 0),
+        upiId: p.upi_id_snapshot,
+        payoutType: p.payout_type,
+        status: p.status,
+        notes: p.notes || "",
+        createdAt: p.created_at,
+      })),
+    };
+  }
+
+  async function recordSecurityIncident(incident) {
+    if (!(await hasSecurityIncidentsTable())) return false;
+    await query(
+      `insert into public.security_incidents(
+         external_incident_id, severity, category, title, summary,
+         affected_system, account_affected, financial_affected,
+         action_taken, ip_hash, target_ref, created_at
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12::timestamptz, now()))
+       on conflict (external_incident_id) do nothing`,
+      [
+        incident.id,
+        incident.severity,
+        incident.category,
+        incident.title,
+        incident.summary || "",
+        incident.affectedSystem || "api",
+        Boolean(incident.accountAffected),
+        Boolean(incident.financialAffected),
+        incident.actionTaken || "Logged",
+        incident.ipHash || "",
+        incident.targetRef || "",
+        incident.createdAt || null,
+      ]
+    );
+    return true;
+  }
+
+  async function getSecurityIncidentsAdmin(limit = 60) {
+    if (!(await hasSecurityIncidentsTable())) return [];
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 60));
+    const res = await query(
+      `select external_incident_id as id, severity, category, title, summary,
+              affected_system, account_affected, financial_affected,
+              action_taken, ip_hash, target_ref, created_at
+       from public.security_incidents
+       order by created_at desc limit $1`,
+      [safeLimit]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      severity: r.severity,
+      category: r.category,
+      title: r.title,
+      summary: r.summary,
+      affectedSystem: r.affected_system,
+      accountAffected: Boolean(r.account_affected),
+      financialAffected: Boolean(r.financial_affected),
+      actionTaken: r.action_taken,
+      ipHash: r.ip_hash,
+      targetRef: r.target_ref,
+      createdAt: r.created_at,
+    }));
   }
 
   async function creditDemoTopup({ phone, amount, idempotencyKey }) {
@@ -530,6 +894,43 @@ function createPostgresStore(options = {}) {
     });
   }
 
+  async function updateHostPinAdmin({ code, pinHash, actor }) {
+    return withTransaction(async (client) => {
+      const upd = await client.query(
+        `update public.hosts
+         set pin_hash = $2, updated_at = now()
+         where code = $1
+         returning code, display_name, gender, language, rate_per_min, status, status_reason, upi_id, total_earned, total_paid, total_minutes, pin_hash`,
+        [code, pinHash]
+      );
+      if (upd.rows.length === 0) return null;
+      await client.query(
+        `insert into public.admin_audit_logs(external_log_id, action, actor, target, details)
+         values ($1, 'host_pin_reset', $2, $3, 'Host PIN rotated by Admin (salted scrypt hash updated)')`,
+        [
+          `adm_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+          actor || "admin_pin_session",
+          code,
+        ]
+      );
+      const r = upd.rows[0];
+      return {
+        code: r.code,
+        displayName: r.display_name,
+        gender: r.gender,
+        language: r.language,
+        ratePerMin: Number(r.rate_per_min),
+        status: r.status,
+        statusReason: r.status_reason,
+        upiId: r.upi_id,
+        totalEarned: Number(r.total_earned),
+        totalPaid: Number(r.total_paid),
+        totalMinutes: Number(r.total_minutes),
+        hasPin: Boolean(r.pin_hash),
+      };
+    });
+  }
+
   async function updateHostRateAdmin({ code, ratePerMin, actor }) {
     return withTransaction(async (client) => {
       const prev = await client.query("select rate_per_min from public.hosts where code = $1 for update", [code]);
@@ -550,6 +951,43 @@ function createPostgresStore(options = {}) {
           actor || "admin_pin_session",
           code,
           `₹${oldRate} -> ₹${ratePerMin}/min`,
+        ]
+      );
+      const r = upd.rows[0];
+      return {
+        code: r.code,
+        displayName: r.display_name,
+        gender: r.gender,
+        language: r.language,
+        ratePerMin: Number(r.rate_per_min),
+        status: r.status,
+        statusReason: r.status_reason,
+        upiId: r.upi_id,
+        totalEarned: Number(r.total_earned),
+        totalPaid: Number(r.total_paid),
+        totalMinutes: Number(r.total_minutes),
+        hasPin: Boolean(r.pin_hash),
+      };
+    });
+  }
+
+  async function updateHostPinAdmin({ code, pinHash, actor }) {
+    return withTransaction(async (client) => {
+      const upd = await client.query(
+        `update public.hosts
+         set pin_hash = $2, updated_at = now()
+         where code = $1
+         returning code, display_name, gender, language, rate_per_min, status, status_reason, upi_id, total_earned, total_paid, total_minutes, pin_hash`,
+        [code, pinHash]
+      );
+      if (upd.rows.length === 0) return null;
+      await client.query(
+        `insert into public.admin_audit_logs(external_log_id, action, actor, target, details)
+         values ($1, 'host_pin_reset', $2, $3, 'Host PIN rotated by Admin (salted scrypt hash updated)')`,
+        [
+          `adm_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,
+          actor || "admin_pin_session",
+          code,
         ]
       );
       const r = upd.rows[0];
@@ -714,17 +1152,21 @@ function createPostgresStore(options = {}) {
   }
 
   async function getAdminOverviewAdmin() {
+    const hasSecTable = await hasSecurityIncidentsTable();
     const [
       revRes,
       hostsRes,
       callersRes,
       paymentsRes,
+      paymentTotalsRes,
       payoutsRes,
       callsRes,
       reportsRes,
       pendingCountRes,
       restrRes,
       auditRes,
+      reconcileRes,
+      secRes,
     ] = await Promise.all([
       query("select coalesce(sum(total_charged), 0) as total_rev, coalesce(sum(host_earned), 0) as total_host_share from public.calls"),
       query(
@@ -739,6 +1181,7 @@ function createPostgresStore(options = {}) {
          join public.wallets w on w.user_id = u.id
          left join public.safety_restrictions sr
            on sr.target_id = ('caller:' || u.phone) and sr.restricted_until > now()
+         where u.phone !~ '^del_'
          order by u.id desc`
       ),
       query(
@@ -747,6 +1190,11 @@ function createPostgresStore(options = {}) {
          from public.payments p
          join public.users u on u.id = p.user_id
          order by p.created_at desc limit 150`
+      ),
+      query(
+        `select coalesce(sum(amount_inr) filter (where status = 'captured'), 0) as captured_total,
+                count(*) filter (where status <> 'captured')::int as pending_count
+         from public.payments`
       ),
       query(
         `select po.id, h.code as host_code, h.display_name as host_name, po.upi_id_snapshot,
@@ -784,6 +1232,18 @@ function createPostgresStore(options = {}) {
          from public.admin_audit_logs
          order by created_at desc limit 60`
       ),
+      query(
+        `select count(*)::int as mismatches
+         from public.wallets w
+         left join (
+           select wallet_id,
+                  coalesce(sum(case when direction = 'debit' then -amount else amount end), 0) as ledger_sum
+           from public.transactions
+           group by wallet_id
+         ) t on t.wallet_id = w.id
+         where round(w.balance::numeric, 2) <> round(coalesce(t.ledger_sum, 0)::numeric, 2)`
+      ),
+      hasSecTable ? getSecurityIncidentsAdmin(60) : Promise.resolve([]),
     ]);
 
     const totalRevenue = Number(Number(revRes.rows[0]?.total_rev || 0).toFixed(2));
@@ -915,8 +1375,9 @@ function createPostgresStore(options = {}) {
         pendingHosts: hosts.filter((h) => h.status === "pending").length,
         suspendedHosts: hosts.filter((h) => h.status === "suspended" || h.status === "rejected").length,
         pendingReports: Number(pendingCountRes.rows[0]?.cnt || 0),
-        capturedPaymentsTotal: Number(payments.filter((p) => p.status === "captured").reduce((s, p) => s + p.amount, 0).toFixed(2)),
-        pendingPaymentOrders: payments.filter((p) => p.status !== "captured").length,
+        capturedPaymentsTotal: Number(Number(paymentTotalsRes.rows[0]?.captured_total || 0).toFixed(2)),
+        pendingPaymentOrders: Number(paymentTotalsRes.rows[0]?.pending_count || 0),
+        walletMismatches: Number(reconcileRes.rows[0]?.mismatches || 0),
       },
       hosts,
       callers,
@@ -927,6 +1388,7 @@ function createPostgresStore(options = {}) {
       restrictions,
       restrictedCount: restrictions.length,
       auditLogs,
+      securityIncidents: Array.isArray(secRes) ? secRes : [],
     };
   }
 
@@ -936,6 +1398,7 @@ function createPostgresStore(options = {}) {
     query,
     withTransaction,
     close,
+    checkHealth,
     recoverStaleCallsOnStartup,
     getOrCreateAnonSecret,
     getOtpChallenge,
@@ -944,6 +1407,13 @@ function createPostgresStore(options = {}) {
     deleteOtpChallenge,
     upsertCallerLogin,
     verifyCallerSession,
+    revokeCallerSession,
+    getCallerMyData,
+    updateCallerProfile,
+    anonymizeCallerAccount,
+    getHostMyData,
+    recordSecurityIncident,
+    getSecurityIncidentsAdmin,
     getWalletBalance,
     creditDemoTopup,
     createPaymentOrder,
@@ -962,6 +1432,7 @@ function createPostgresStore(options = {}) {
     createHostAdmin,
     updateHostStatusAdmin,
     updateHostRateAdmin,
+    updateHostPinAdmin,
     recordHostPayoutAdmin,
     banTargetAdmin,
     unbanTargetAdmin,
