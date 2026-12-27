@@ -10,9 +10,14 @@
   <meta name="description" content="KochiConnect is Kochi's 18+ 1-on-1 live audio and chat platform. Connect with verified hosts in Kerala, talk in Malayalam or English, and pay per minute." />
   <meta name="keywords" content="KochiConnect, Kochi voice chat, Malayalam audio chat, talk to friends in Kochi, Kerala social audio" />
   <meta property="og:title" content="KochiConnect ♥ — Where Hearts Meet." />
-  <meta property="og:description" content="1-on-1 live audio & chat with verified hosts in Kochi. Start talking today!" />
+  <meta property="og:description" content="1-on-1 live audio & chat with verified hosts in Kochi at ₹10/min. Start talking today!" />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/images/kochi-banner.png" />
+  <meta property="og:url" content="https://kochiconnect.onrender.com/" />
+  <meta property="og:image" content="https://kochiconnect.onrender.com/images/kochi-banner.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="KochiConnect ♥ — Where Hearts Meet." />
+  <meta name="twitter:description" content="1-on-1 live audio & chat with verified hosts in Kochi at ₹10/min." />
+  <meta name="twitter:image" content="https://kochiconnect.onrender.com/images/kochi-banner.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,15 +26,6 @@
   <link rel="stylesheet" href="/styles.css?v=10" />
 </head>
 <body class="twilight-theme">
-  <!-- Twilight Velvet Splash Intro -->
-  <div id="splashScreen" class="splash-screen" aria-hidden="true">
-    <div class="splash-inner">
-      <div class="splash-badge">KC <span>&hearts;</span></div>
-      <div class="splash-title">Kochi<span>Connect</span> &hearts;</div>
-      <div class="splash-sub">Where Hearts Meet</div>
-    </div>
-  </div>
-
   <!-- 1. Premium Twilight Editorial Landing Page -->
   <div id="setupView">
     <div class="pop-hero-bg" id="popHeroBg">
@@ -78,7 +74,7 @@
 
           <p class="pop-copy kochi-copy">
             Private 1-on-1 audio &amp; chat with verified hosts in Kerala.
-            Real voices, warm late-night conversations — starting at <strong>₹5/min</strong> via UPI.
+            Real voices, warm late-night conversations — <strong>₹10/min</strong> via UPI.
           </p>
 
           <div class="hero-cta-row">
@@ -102,12 +98,12 @@
                data-popup-title="Kochi's Favorite Voice Club ♥"
                data-popup-sub="Real people, real laughter — 100% private 1-on-1 audio & chat under the Kochi twilight."
                data-popup-img="/images/buddy-balcony.jpg"
-               data-popup-rate="From ₹5/min">
+               data-popup-rate="₹10/min">
             <img src="/images/buddy-balcony.jpg" alt="Kochi twilight audio conversation" class="pop-hero-img" />
             <div class="hero-img-vignette"></div>
             <div class="pop-float-tag">
               <span class="live-emerald-dot"></span>
-              <span>Verified Kochi Hosts Live</span>
+              <span id="landingLiveHostStatus">Checking live host availability...</span>
             </div>
             <div class="hero-waveform-card" aria-hidden="true">
               <div class="eq-bars">
@@ -127,9 +123,9 @@
         <div class="pop-section-head">
           <div>
             <span class="section-kicker">VERIFIED KOCHI CREATORS</span>
-            <h2>Popular Hosts Online</h2>
+            <h2>Featured Kochi Hosts</h2>
           </div>
-          <span class="pop-sub">Tap any host to preview &amp; connect live</span>
+          <span class="pop-sub">Sign in to see live host availability &amp; connect</span>
         </div>
 
         <div class="pop-hosts-grid">
@@ -141,7 +137,7 @@
             <div class="host-card-media">
               <img src="/images/host-1.jpg" alt="Ananya" class="pop-host-img" />
               <div class="host-media-overlay"></div>
-              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="host-live-badge">Verified Host</span>
               <span class="pop-rating">★ 4.9</span>
             </div>
             <div class="pop-host-body">
@@ -165,7 +161,7 @@
             <div class="host-card-media">
               <img src="/images/host-girl-2.jpg" alt="Meera" class="pop-host-img" />
               <div class="host-media-overlay"></div>
-              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="host-live-badge">Verified Host</span>
               <span class="pop-rating">★ 4.9</span>
             </div>
             <div class="pop-host-body">
@@ -185,11 +181,11 @@
                    data-popup-title="Rohan, 26 • Kakkanad"
                    data-popup-sub="Malayalam & English • Movies, Infopark life & chill late-night banter."
                    data-popup-img="/images/host-2.jpg"
-                   data-popup-rate="₹12 / min">
+                   data-popup-rate="₹10 / min">
             <div class="host-card-media">
               <img src="/images/host-2.jpg" alt="Rohan" class="pop-host-img" />
               <div class="host-media-overlay"></div>
-              <span class="host-live-badge"><span class="live-emerald-dot"></span> Online</span>
+              <span class="host-live-badge">Verified Host</span>
               <span class="pop-rating">★ 4.8</span>
             </div>
             <div class="pop-host-body">
@@ -199,7 +195,7 @@
               </div>
               <p>Malayalam &bull; English &bull; Infopark &amp; Tech</p>
               <div class="pop-host-foot">
-                <span class="pop-price">₹12 / min</span>
+                <span class="pop-price">₹10 / min</span>
                 <span class="pop-online-pill">Connect ↗</span>
               </div>
             </div>
@@ -419,7 +415,7 @@
         <div class="wallet-strip">
           <div>
             <span class="muted small">Available Balance</span>
-            <div class="balance-big" id="callerBalance">₹100.00</div>
+            <div class="balance-big" id="callerBalance">₹0.00</div>
           </div>
           <button id="quickTopupJump" class="glass-pill-btn">+ Add Coins</button>
         </div>
@@ -459,8 +455,8 @@
       <div id="tabWallet" class="tab-pane hidden">
         <div class="glass-card center-text">
           <span class="muted">Current Wallet Balance</span>
-          <div class="balance-xl" id="callerBalanceBig">₹100.00</div>
-          <p id="walletModeNote" class="muted small">Demo Razorpay UPI Top-up (Simulated until live keys are added)</p>
+          <div class="balance-xl" id="callerBalanceBig">₹0.00</div>
+          <p id="walletModeNote" class="muted small">Online UPI Top-up via Razorpay is currently unavailable.</p>
           <div class="pack-grid">
             <button class="pack-btn topup-btn" data-amount="99">
               <strong>+ ₹99</strong>

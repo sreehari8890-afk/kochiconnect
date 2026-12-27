@@ -587,18 +587,26 @@ async function markPaid(code, upiId, unpaid) {
     showBanner(`Cannot mark paid: ${code} has not saved a UPI ID yet.`, true);
     return;
   }
-  if (!confirm(`Record manual UPI settlement of ₹${Number(unpaid).toFixed(2)} to ${upiId} for ${code}?`)) return;
+  const utrInput = prompt(
+    `Record manual UPI settlement of ₹${Number(unpaid).toFixed(2)} to ${upiId} for ${code}.\n\nOptional: Enter UPI UTR / Bank Reference (or leave blank and click OK):`,
+    ""
+  );
+  if (utrInput === null) return;
+  const externalRef = String(utrInput || "").trim().slice(0, 64);
+  const note = externalRef
+    ? `Manual UPI settlement (UTR: ${externalRef})`
+    : "Manual UPI settlement from Admin Dashboard";
   const res = await fetch(`/api/admin/hosts/${encodeURIComponent(code)}/pay`, {
     method: "POST",
     headers: adminAuthHeaders(true),
-    body: JSON.stringify({ note: "Manual UPI settlement from Admin Dashboard" }),
+    body: JSON.stringify({ note, externalRef: externalRef || undefined }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     showBanner(err.error || "Payout recording failed.", true);
     return;
   }
-  showBanner(`Recorded ₹${Number(unpaid).toFixed(2)} payout to ${code} (${upiId}).`);
+  showBanner(`Recorded ₹${Number(unpaid).toFixed(2)} payout to ${code} (${upiId})${externalRef ? ` • UTR: ${externalRef}` : ""}.`);
   loadOverview();
 }
 

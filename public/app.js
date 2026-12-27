@@ -143,14 +143,7 @@ if (popHeroBg) {
   setInterval(() => popHeroBg.classList.toggle("alt-pink"), 5000);
 }
 
-// White-Screen Logo Splash Intro (auto-dismisses after 1.35s)
-const splashScreen = document.getElementById("splashScreen");
-if (splashScreen) {
-  setTimeout(() => {
-    splashScreen.classList.add("splash-hide");
-    setTimeout(() => splashScreen.remove(), 650);
-  }, 1350);
-}
+// Landing page renders immediately (no blocking splash screen delay)
 
 // Background Vibe Music (Romantic Flute Instrumental Only on Loop, mobile-safe)
 const bgMusic = document.getElementById("bgMusic");
@@ -718,10 +711,17 @@ toggleOnlineBtn.addEventListener("click", () => {
 
 // Hosts list
 socket.on("hosts:update", (hosts) => {
-  hostCount.textContent = `${hosts.length} online`;
+  const count = Array.isArray(hosts) ? hosts.length : 0;
+  hostCount.textContent = `${count} online`;
+  const landingLiveEl = document.getElementById("landingLiveHostStatus");
+  if (landingLiveEl) {
+    landingLiveEl.textContent = count > 0
+      ? `${count} verified ${count === 1 ? "host" : "hosts"} online now`
+      : "0 hosts online right now";
+  }
   hostsList.innerHTML = "";
-  if (hosts.length === 0) {
-    hostsList.innerHTML = `<div class="glass-card center-text"><p class="muted">No hosts online yet. Open a second tab as Host to test!</p></div>`;
+  if (count === 0) {
+    hostsList.innerHTML = `<div class="glass-card center-text"><p class="muted">No hosts are online right now. Please check back shortly or try Free Stranger Chat.</p></div>`;
     return;
   }
 
