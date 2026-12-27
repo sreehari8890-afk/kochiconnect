@@ -32,8 +32,8 @@ function safeSocket(socket, errEvent, fn) {
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  pingInterval: 8000,
-  pingTimeout: 7000,
+  pingInterval: 25000,
+  pingTimeout: 20000,
 });
 
 io.use((socket, next) => {
@@ -2998,7 +2998,30 @@ io.on("connection", (socket) => {
       return;
     }
     const caller = users.get(socket.id);
-    if (!caller || caller.role !== "caller" || caller.inCall) return;
+    if (!caller) {
+      console.warn(`[Call:request] rejected reason=not_registered sock=${socket.id.slice(0, 8)}`);
+      socket.emit("call:error", {
+        code: "session_not_registered",
+        message: "Reconnecting your session — please wait a second and tap Call again.",
+      });
+      return;
+    }
+    if (caller.role !== "caller") {
+      console.warn(`[Call:request] rejected reason=invalid_role sock=${socket.id.slice(0, 8)}`);
+      socket.emit("call:error", {
+        code: "invalid_role",
+        message: "Only callers can place outgoing calls.",
+      });
+      return;
+    }
+    if (caller.inCall) {
+      console.warn(`[Call:request] rejected reason=already_in_call sock=${socket.id.slice(0, 8)}`);
+      socket.emit("call:error", {
+        code: "already_in_call",
+        message: "You already have an active call in progress.",
+      });
+      return;
+    }
     if (await isSafetyRestricted(socket)) {
       socket.emit("call:error", { message: "Your account is temporarily restricted due to safety reports." });
       return;
@@ -3027,7 +3050,8 @@ io.on("connection", (socket) => {
     }
 
     if (!targetHost) {
-      socket.emit("call:error", { message: "No matching hosts are available right now." });
+      console.warn(`[Call:request] rejected reason=no_matching_host sock=${socket.id.slice(0, 8)} targeted=${Boolean(hostId)}`);
+      socket.emit("call:error", { code: "host_unavailable", message: "No matching hosts are available right now." });
       return;
     }
 
