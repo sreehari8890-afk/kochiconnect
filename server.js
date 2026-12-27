@@ -256,6 +256,55 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || "";
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "";
 const RAZORPAY_API_BASE = process.env.RAZORPAY_API_BASE || "https://api.razorpay.com";
 const FAST2SMS_API_URL = process.env.FAST2SMS_API_URL || "https://www.fast2sms.com/dev/bulkV2";
+const FAST2SMS_TIMEOUT_MS = (() => {
+  const n = Number(process.env.FAST2SMS_TIMEOUT_MS);
+  return Number.isFinite(n) && n >= 200 && n <= 15000 ? Math.floor(n) : 8000;
+})();
+const FAST2SMS_API_KEY_REGEX = /^\S{16,256}$/;
+const FAST2SMS_SENDER_ID_REGEX = /^[A-Za-z0-9]{3,6}$/;
+const FAST2SMS_DLT_MESSAGE_ID_REGEX = /^[A-Za-z0-9_-]{1,32}$/;
+
+function resolveFast2SmsDltConfig() {
+  const apiKey = String(process.env.FAST2SMS_API_KEY || "").trim();
+  const senderId = String(process.env.FAST2SMS_SENDER_ID || "").trim();
+  const messageId = String(process.env.FAST2SMS_DLT_MESSAGE_ID || "").trim();
+  const anySet = Boolean(apiKey || senderId || messageId);
+  if (!anySet) {
+    return { configured: false, partialOrInvalid: false, reason: "not_configured" };
+  }
+  const missing = [];
+  if (!apiKey) missing.push("FAST2SMS_API_KEY");
+  if (!senderId) missing.push("FAST2SMS_SENDER_ID");
+  if (!messageId) missing.push("FAST2SMS_DLT_MESSAGE_ID");
+  if (missing.length > 0) {
+    return {
+      configured: false,
+      partialOrInvalid: true,
+      reason: `missing_${missing.join("_").toLowerCase()}`,
+    };
+  }
+  if (!FAST2SMS_API_KEY_REGEX.test(apiKey)) {
+    return { configured: false, partialOrInvalid: true, reason: "invalid_api_key_format" };
+  }
+  if (!FAST2SMS_SENDER_ID_REGEX.test(senderId)) {
+    return { configured: false, partialOrInvalid: true, reason: "invalid_sender_id_format" };
+  }
+  if (!FAST2SMS_DLT_MESSAGE_ID_REGEX.test(messageId)) {
+    return { configured: false, partialOrInvalid: true, reason: "invalid_dlt_message_id_format" };
+  }
+  return {
+    configured: true,
+    partialOrInvalid: false,
+    apiKey,
+    senderId,
+    messageId,
+  };
+}
+
+const FAST2SMS_DLT_CONFIG = resolveFast2SmsDltConfig();
+if (FAST2SMS_DLT_CONFIG.partialOrInvalid) {
+  console.error(`[Fast2SMS] Incomplete or invalid DLT configuration (${FAST2SMS_DLT_CONFIG.reason}). SMS OTP delivery disabled.`);
+}
 const ALLOWED_TOPUP_PACKS = new Set([99, 299, 499]);
 
 let db = pgStore ? { adminPin: process.env.ADMIN_PIN || "" } : loadDb();
@@ -648,25 +697,28 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
     });
   }
 
-  // Optional real SMS via Fast2SMS if API key is configured in Render
-  if (process.env.FAST2SMS_API_KEY) {
+  // Real SMS via Fast2SMS TRAI DLT route (all 3 validated env vars required)
+  const fast2Sms = resolveFast2SmsDltConfig();
+  if (fast2Sms.configured) {
     try {
       const smsRes = await fetch(FAST2SMS_API_URL, {
         method: "POST",
         headers: {
-          authorization: process.env.FAST2SMS_API_KEY,
+          authorization: fast2Sms.apiKey,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          route: "otp",
+          route: "dlt",
+          sender_id: fast2Sms.senderId,
+          message: fast2Sms.messageId,
           variables_values: otp,
           numbers: phone,
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(FAST2SMS_TIMEOUT_MS),
       });
       const smsJson = await smsRes.json().catch(() => null);
       if (!smsRes.ok || !smsJson || smsJson.return !== true) {
-        throw new Error(`Fast2SMS delivery error (HTTP ${smsRes.status}, return=${smsJson?.return})`);
+        throw new Error(`Fast2SMS DLT delivery error (HTTP ${smsRes.status}, return=${smsJson?.return})`);
       }
       return res.json({ ok: true, mode: "sms" });
     } catch (err) {
@@ -674,7 +726,7 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
       securityMonitor.record({
         severity: "HIGH",
         category: "fast2sms_delivery_error",
-        title: "Fast2SMS OTP delivery failed",
+        title: "Fast2SMS DLT OTP delivery failed",
         summary: err.message,
         affectedSystem: "auth_otp",
         actionTaken: IS_PRODUCTION ? "Cleared OTP challenge and returned 503" : "Logged warning",
@@ -687,6 +739,25 @@ app.post("/api/auth/send-otp", asyncRoute(async (req, res) => {
         return res.status(503).json({ error: "SMS OTP delivery failed. Please try again shortly." });
       }
     }
+  } else if (fast2Sms.partialOrInvalid) {
+    securityMonitor.record({
+      severity: "HIGH",
+      category: "fast2sms_config_invalid",
+      title: "Fast2SMS DLT configuration incomplete or invalid",
+      summary: `Blocked SMS OTP send (${fast2Sms.reason})`,
+      affectedSystem: "auth_otp",
+      actionTaken: IS_PRODUCTION ? "Cleared OTP challenge and returned 503" : "Logged warning",
+      ipHash: hashIpForModeration(clientIp),
+      targetRef: `caller:******${phone.slice(-4)}`,
+    });
+  }
+
+  const isIsolatedSyntheticOtp =
+    String(process.env.STAGING_ISOLATION_MODE || "").trim().toLowerCase() === "true" &&
+    phone === "9000011111" &&
+    !fast2Sms.configured;
+  if (isIsolatedSyntheticOtp) {
+    return res.json({ ok: true, mode: "staging_synthetic", demoOtp: otp });
   }
 
   if (IS_PRODUCTION) {
@@ -2172,6 +2243,8 @@ app.post("/api/admin/hosts/:code/reset-pin", requireAdmin, asyncRoute(async (req
 app.post("/api/admin/hosts/:code/pay", requireAdmin, asyncRoute(async (req, res) => {
   const code = String(req.params.code || "").trim().toUpperCase();
   const note = sanitizeChatText(req.body?.note || "Manual UPI settlement", 160) || "Manual UPI settlement";
+  const rawExtRef = sanitizeChatText(req.body?.externalRef || "", 64);
+  const externalRef = rawExtRef || null;
 
   if (pgStore) {
     const hostRow = await pgStore.getHostByCode(code);
@@ -2182,6 +2255,7 @@ app.post("/api/admin/hosts/:code/pay", requireAdmin, asyncRoute(async (req, res)
       payoutType: "marked_paid",
       idempotencyKey: idemKey,
       adminActor: req.adminActor,
+      externalRef,
       notes: note,
     });
     if (!pRes.ok) {
