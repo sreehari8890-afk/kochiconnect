@@ -56,6 +56,8 @@ let callRequestInFlight = false;
 let callRequestResetTimer = null;
 let pendingCallBtn = null;
 let pendingCallBtnLabel = "";
+let callTimerInterval = null;
+let callTimerAnchorMs = null;
 
 const rtcConfig = {
   iceServers: [
@@ -1356,9 +1358,52 @@ socket.on("call:media_status", ({ callId, callerReady, hostReady, billingActive 
   }
 });
 
-socket.on("call:audio_live", ({ callId }) => {
+function renderLiveCallTimer() {
+  if (!activeCall || callTimerAnchorMs === null) return;
+  const elapsedSec = Math.max(0, Math.floor((Date.now() - callTimerAnchorMs) / 1000));
+  const timerEl = document.getElementById("callTimer");
+  if (timerEl) timerEl.textContent = formatTime(elapsedSec);
+}
+
+function stopLiveCallTimer() {
+  if (callTimerInterval) {
+    clearInterval(callTimerInterval);
+    callTimerInterval = null;
+  }
+  callTimerAnchorMs = null;
+}
+
+function startLiveCallTimer(billingStartedAtMs, serverNowMs) {
+  stopLiveCallTimer();
+  const initialElapsedMs =
+    Number.isFinite(Number(billingStartedAtMs)) && Number.isFinite(Number(serverNowMs))
+      ? Math.max(0, Number(serverNowMs) - Number(billingStartedAtMs))
+      : 0;
+  callTimerAnchorMs = Date.now() - initialElapsedMs;
+  renderLiveCallTimer();
+  callTimerInterval = setInterval(renderLiveCallTimer, 1000);
+}
+
+function syncLiveCallTimer(elapsedSec) {
+  const sec = Math.max(0, Math.floor(Number(elapsedSec) || 0));
+  callTimerAnchorMs = Date.now() - sec * 1000;
+  const timerEl = document.getElementById("callTimer");
+  if (timerEl) timerEl.textContent = formatTime(sec);
+  if (!callTimerInterval && activeCall) {
+    callTimerInterval = setInterval(renderLiveCallTimer, 1000);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && activeCall && callTimerAnchorMs !== null) {
+    renderLiveCallTimer();
+  }
+});
+
+socket.on("call:audio_live", ({ callId, billingStartedAtMs, serverNowMs }) => {
   if (!activeCall || activeCall.callId !== callId) return;
   callAudioLive = true;
+  startLiveCallTimer(billingStartedAtMs, serverNowMs);
   const hasLocal = Boolean(agoraLocalTrack || localStream);
   if (agoraClient) {
     setCallStatus(hasLocal ? "Live HD Audio (IP Protected) + Chat" : "HD Receive-Only Audio + Chat");
@@ -1428,7 +1473,7 @@ socket.on("call:started", async ({ callId, role, peerId, peerName, ratePerMin, a
 });
 
 socket.on("call:tick", (data) => {
-  document.getElementById("callTimer").textContent = formatTime(data.elapsedSec);
+  syncLiveCallTimer(data.elapsedSec);
   if (activeCall?.role === "caller") {
     document.getElementById("callMoney").textContent = `-₹${data.totalCharged.toFixed(2)}`;
     updateCallerBalanceUI(data.balance);
@@ -1439,6 +1484,7 @@ socket.on("call:tick", (data) => {
 });
 
 function cleanupCallUI() {
+  stopLiveCallTimer();
   clearTimeout(iceRestartTimer);
   clearTimeout(rtcDiagTimer);
   iceRestartTimer = null;
