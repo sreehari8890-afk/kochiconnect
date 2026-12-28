@@ -3282,14 +3282,21 @@ io.on("connection", (socket) => {
       }
       call.status = "active";
       call.billingStarted = true;
-      call.startedAtIso = new Date().toISOString();
+      const billingStartedAtMs = Date.now();
+      call.startedAtIso = new Date(billingStartedAtMs).toISOString();
       if (!pgStore) {
         upsertLiveCallRecord(call, "active", null);
         saveDb(db);
       }
 
-      io.to(call.callerId).emit("call:audio_live", { callId, billingStarted: true });
-      io.to(call.hostId).emit("call:audio_live", { callId, billingStarted: true });
+      const livePayload = {
+        callId,
+        billingStarted: true,
+        billingStartedAtMs,
+        serverNowMs: Date.now(),
+      };
+      io.to(call.callerId).emit("call:audio_live", livePayload);
+      io.to(call.hostId).emit("call:audio_live", livePayload);
       console.log(`[Call] AudioLive ${callId} billing started`);
       startBilling(call);
     }
