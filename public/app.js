@@ -52,6 +52,10 @@ let rtcHasTurnRelay = false;
 let callMediaReported = false;
 let callAudioLive = false;
 let wasDisconnected = false;
+let callRequestInFlight = false;
+let callRequestResetTimer = null;
+let pendingCallBtn = null;
+let pendingCallBtnLabel = "";
 
 const rtcConfig = {
   iceServers: [
@@ -753,8 +757,7 @@ socket.on("hosts:update", (hosts) => {
     btn.textContent = h.inCall ? "Busy" : "Call";
     if (!h.inCall) {
       btn.addEventListener("click", () => {
-        prepareCallAudioGesture();
-        socket.emit("call:request", { hostId: h.id });
+        initiateCallRequest({ hostId: h.id }, btn, "Call");
       });
     }
 
@@ -764,14 +767,55 @@ socket.on("hosts:update", (hosts) => {
   });
 });
 
-// Random call
-document.getElementById("randomCallBtn").addEventListener("click", () => {
+function clearPendingCallRequest() {
+  callRequestInFlight = false;
+  if (callRequestResetTimer) {
+    clearTimeout(callRequestResetTimer);
+    callRequestResetTimer = null;
+  }
+  if (pendingCallBtn) {
+    pendingCallBtn.disabled = false;
+    pendingCallBtn.textContent = pendingCallBtnLabel || "Call";
+    pendingCallBtn = null;
+    pendingCallBtnLabel = "";
+  }
+}
+
+function initiateCallRequest(payload, btnEl, defaultLabel) {
+  if (callRequestInFlight || activeCall || pendingRingingCallId) {
+    showToast("Call request already in progress...");
+    return;
+  }
+  if (!socket.connected) {
+    showToast("Reconnecting to server — please wait a second and tap Call again.");
+    try { socket.connect(); } catch {}
+    return;
+  }
+  callRequestInFlight = true;
+  if (btnEl) {
+    pendingCallBtn = btnEl;
+    pendingCallBtnLabel = defaultLabel || btnEl.textContent || "Call";
+    btnEl.disabled = true;
+    btnEl.textContent = "Connecting...";
+  }
+  callRequestResetTimer = setTimeout(() => {
+    if (callRequestInFlight) {
+      clearPendingCallRequest();
+      showToast("Call request timed out — please tap Call again.");
+    }
+  }, 8000);
   prepareCallAudioGesture();
+  socket.emit("call:request", payload);
+}
+
+// Random call
+document.getElementById("randomCallBtn").addEventListener("click", (e) => {
   const genderFilter = document.getElementById("genderFilter").value;
-  socket.emit("call:request", { genderFilter });
+  initiateCallRequest({ genderFilter }, e.currentTarget, "Call Now");
 });
 
 socket.on("call:ringing", ({ callId, peerName, ratePerMin }) => {
+  clearPendingCallRequest();
   pendingRingingCallId = callId;
   ringingText.textContent = `Calling ${peerName} (₹${ratePerMin}/min)...`;
   ringingBanner.classList.remove("hidden");
@@ -808,7 +852,20 @@ document.getElementById("rejectCallBtn").addEventListener("click", () => {
   releaseUnusedPrewarmedMic();
 });
 
-socket.on("call:error", ({ message }) => showToast(message));
+socket.on("call:error", ({ code, message }) => {
+  clearPendingCallRequest();
+  showToast(message || "Unable to start call.");
+  if (code === "session_not_registered" && currentUser?.role === "caller" && verifiedPhone && verifiedToken && socket.connected) {
+    socket.emit("user:register", {
+      role: "caller",
+      phone: verifiedPhone,
+      sessionToken: verifiedToken,
+      name: currentUser.name,
+      gender: currentUser.gender || "Any",
+      language: currentUser.language || "Malayalam / English",
+    });
+  }
+});
 
 const callStatusEl = document.getElementById("callStatus");
 const enableAudioBtn = document.getElementById("enableAudioBtn");
@@ -1473,6 +1530,7 @@ socket.on("call:ended", ({ reason, durationSec, totalCharged, hostEarned, balanc
 
 socket.on("disconnect", () => {
   wasDisconnected = true;
+  clearPendingCallRequest();
   strangerInput.disabled = true;
   strangerSendBtn.disabled = true;
   strangerReportBtn?.classList.add("hidden");
