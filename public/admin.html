@@ -461,6 +461,42 @@
         <div id="callsPager" class="pager"></div>
       </div>
 
+      <div class="card" id="supportTicketsCard">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3 style="margin:0;">Customer &amp; Host Support Tickets</h3>
+          <span id="supportEscalatedBadge" class="badge-src suspended hidden">0 Escalated</span>
+        </div>
+        <p class="muted">Review customer and host tickets, send user-visible replies, record private internal notes, or escalate serious complaints. Every change is recorded in the Admin Audit Log.</p>
+        <div class="toolbar">
+          <input id="supportSearch" type="search" placeholder="Search ticket ID, subject, user, or ref..." />
+          <select id="supportStatusFilter">
+            <option value="all">All Statuses</option>
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <select id="supportPriorityFilter">
+            <option value="all">All Priorities</option>
+            <option value="escalated">Escalated Only</option>
+            <option value="normal">Normal</option>
+          </select>
+          <select id="supportRoleFilter">
+            <option value="all">Callers &amp; Hosts</option>
+            <option value="caller">Callers Only</option>
+            <option value="host">Hosts Only</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ticket</th><th>Priority</th><th>From</th><th>Category &amp; Details</th><th>Status</th><th>Updated</th><th>Action</th></tr>
+            </thead>
+            <tbody id="supportTicketsTable"></tbody>
+          </table>
+        </div>
+        <p id="supportActionErr" class="err-msg"></p>
+      </div>
+
       <div class="card">
         <h3>Safety Reports &amp; Moderation</h3>
         <p class="muted">Review report details and source before banning or unbanning a user.</p>

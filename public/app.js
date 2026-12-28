@@ -269,19 +269,19 @@ document.getElementById("photoPopupCallBtn")?.addEventListener("click", () => {
 const legalContent = {
   terms: {
     title: "Terms of Service (18+)",
-    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use KochiConnect.</p><p><strong>2. Strictly SFW Community:</strong> KochiConnect is a friendly voice and chat platform. Harassment, hate speech, nudity, or explicit solicitation is strictly prohibited and results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing:</strong> Callers pay per minute from their prepaid wallet. Hosts earn a revenue share for active call minutes.</p>",
+    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use Kochi Connect (operated by Assist’R).</p><p><strong>2. Strictly SFW Community:</strong> Kochi Connect is a friendly 1-on-1 voice and chat platform. Escort services, sexual services, and explicit or adult content are strictly prohibited. Harassment, hate speech, nudity, or sexual solicitation results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing &amp; Wallet Credits:</strong> Wallet credits are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services. Callers pay ₹10/minute from their prepaid wallet; hosts earn 40% (₹4/minute) for eligible billable call duration.</p>",
   },
   privacy: {
     title: "Privacy Policy",
-    body: "<p><strong>1. Data We Collect:</strong> Display name, gender preference, language, and call/transaction logs needed to run the service.</p><p><strong>2. Audio Privacy:</strong> Calls are private 1-on-1 sessions. We do not sell your personal contact details to third parties.</p><p><strong>3. Blocking:</strong> Blocked users cannot match with or call you again.</p>",
+    body: "<p><strong>1. Data Fiduciary (Assist’R):</strong> Assist’R, operating Kochi Connect, collects only the data needed to run the service safely under India's DPDP Act, 2023.</p><p><strong>2. Audio Privacy:</strong> Calls are private 1-on-1 sessions. We do not sell your personal contact details to third parties.</p><p><strong>3. Blocking:</strong> Blocked users cannot match with or call you again.</p>",
   },
   refund: {
     title: "Refund & Cancellation Policy",
-    body: "<p><strong>1. Wallet Top-ups:</strong> Unused wallet coin packs are non-transferable. If a payment is debited by your bank/UPI without crediting coins, it is automatically refunded within 5–7 business days.</p><p><strong>2. Call Drops:</strong> Billing stops the moment a call disconnects.</p>",
+    body: "<p><strong>1. Prepaid Wallet Credits:</strong> Wallet packs on Kochi Connect (operated by Assist’R) are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services. If a payment is debited by your bank/UPI without crediting coins, it is automatically reversed within 5–7 business days.</p><p><strong>2. Call Drops:</strong> Billing stops the moment a call disconnects; failed audio connections incur ₹0.00.</p>",
   },
   safety: {
-    title: "18+ Safety & Grievance Officer",
-    body: "<p><strong>Zero Tolerance for Abuse:</strong> Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block a user.</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>grievance@kochiconnect.in</em> for urgent takedowns or account appeals (responded within 24 hours).</p>",
+    title: "18+ Safety & Quick Guidelines",
+    body: "<p><strong>Platform &amp; Eligibility:</strong> Kochi Connect (operated by <strong>Assist’R</strong>) is strictly for adults aged <strong>18+</strong>.</p><p><strong>Zero Tolerance for Prohibited Services:</strong> Escort services, sexual services, and explicit or adult content are strictly prohibited. Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block an abusive user.</p><p><strong>Wallet Credits:</strong> Prepaid wallet packs are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services (₹10/min standard call rate; ₹0.00 for failed audio).</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>grievance@kochiconnect.in</em> for urgent takedowns, refund disputes, or account appeals.</p>",
   },
 };
 
@@ -601,6 +601,7 @@ socket.on("user:registered", (user) => {
     const profInput = document.getElementById("profileNameInput");
     if (profInput) profInput.value = user.name || "";
     if (typeof loadCallerHistory === "function") loadCallerHistory();
+    if (typeof loadSupportTickets === "function") loadSupportTickets("caller");
   } else {
     hostView.classList.remove("hidden");
     hostEarnings.textContent = `₹${user.earnings.toFixed(2)}`;
@@ -611,6 +612,7 @@ socket.on("user:registered", (user) => {
     const upiInput = document.getElementById("hostUpiInput");
     if (upiInput && user.upiId) upiInput.value = user.upiId;
     socket.emit("host:get_history");
+    if (typeof loadSupportTickets === "function") loadSupportTickets("host");
   }
 });
 
@@ -622,6 +624,168 @@ document.getElementById("upiForm")?.addEventListener("submit", (e) => {
 });
 socket.on("host:upi_saved", () => showToast("Private UPI ID saved for payouts!"));
 socket.on("host:upi_error", ({ message }) => showToast(message || "Invalid UPI ID."));
+
+// ============================================================
+// CUSTOMER & HOST SUPPORT TICKETS (HELP & SUPPORT + MY TICKETS)
+// ============================================================
+const SUPPORT_CATEGORY_LABELS = {
+  billing_wallet: "Wallet & Billing",
+  refund_review: "Refund Review",
+  safety_complaint: "Safety Complaint",
+  technical_audio: "Audio / Technical",
+  host_earnings: "Host Earnings / Payout",
+  privacy_dpdp: "Privacy / DPDP",
+  other: "Other",
+};
+
+const SUPPORT_STATUS_LABELS = {
+  open: "Open",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+};
+
+function getSupportAuthHeaders(role) {
+  if (role === "host") {
+    if (!currentUser || currentUser.role !== "host" || !currentUser.hostSupportToken) return null;
+    return {
+      "Content-Type": "application/json",
+      "x-host-code": currentUser.hostCode || "",
+      "x-host-token": currentUser.hostSupportToken || "",
+    };
+  }
+  const phone = localStorage.getItem("kc_phone") || "";
+  const token = localStorage.getItem("kc_session") || "";
+  if (!phone || !token) return null;
+  return {
+    "Content-Type": "application/json",
+    "x-caller-phone": phone,
+    "x-session-token": token,
+  };
+}
+
+function renderSupportTicketsList(containerId, tickets) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.textContent = "";
+  if (!Array.isArray(tickets) || tickets.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted small";
+    p.textContent = "No support tickets submitted yet.";
+    el.appendChild(p);
+    return;
+  }
+  tickets.forEach((t) => {
+    const card = document.createElement("div");
+    card.style.cssText =
+      "padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.03);margin-bottom:8px;";
+
+    const head = document.createElement("div");
+    head.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;";
+
+    const title = document.createElement("strong");
+    title.style.fontSize = "0.86rem";
+    title.textContent = `${t.ticketCode} • ${t.subject}`;
+    head.appendChild(title);
+
+    const badge = document.createElement("span");
+    badge.className = "status-pill";
+    badge.style.cssText =
+      t.status === "resolved"
+        ? "font-size:0.72rem;padding:2px 8px;background:rgba(16,185,129,0.2);color:#a7f3d0;"
+        : t.status === "in_progress"
+        ? "font-size:0.72rem;padding:2px 8px;background:rgba(59,130,246,0.2);color:#bfdbfe;"
+        : "font-size:0.72rem;padding:2px 8px;background:rgba(251,191,36,0.2);color:#fde68a;";
+    badge.textContent = SUPPORT_STATUS_LABELS[t.status] || t.status;
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    const meta = document.createElement("p");
+    meta.className = "muted small";
+    meta.style.margin = "4px 0 0";
+    const catLabel = SUPPORT_CATEGORY_LABELS[t.category] || t.category;
+    const when = t.createdAt ? new Date(t.createdAt).toLocaleString() : "";
+    meta.textContent = `${catLabel}${t.relatedRef ? ` • Ref: ${t.relatedRef}` : ""}${when ? ` • ${when}` : ""}`;
+    card.appendChild(meta);
+
+    const desc = document.createElement("p");
+    desc.className = "small";
+    desc.style.cssText = "margin:6px 0 0;opacity:0.9;white-space:pre-wrap;word-break:break-word;";
+    desc.textContent = t.description;
+    card.appendChild(desc);
+
+    if (t.adminReply) {
+      const replyBox = document.createElement("div");
+      replyBox.style.cssText =
+        "margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.28);";
+      const rLabel = document.createElement("strong");
+      rLabel.className = "small";
+      rLabel.textContent = "Support Reply: ";
+      const rText = document.createElement("span");
+      rText.className = "small";
+      rText.textContent = t.adminReply;
+      replyBox.appendChild(rLabel);
+      replyBox.appendChild(rText);
+      card.appendChild(replyBox);
+    }
+    el.appendChild(card);
+  });
+}
+
+async function loadSupportTickets(role) {
+  const headers = getSupportAuthHeaders(role);
+  const containerId = role === "host" ? "hostTicketsList" : "callerTicketsList";
+  if (!headers) return;
+  try {
+    const res = await fetch("/api/support/tickets", { headers });
+    if (!res.ok) return;
+    const data = await res.json();
+    renderSupportTicketsList(containerId, data.tickets || []);
+  } catch {}
+}
+
+function bindSupportForm(role, formId, catId, subjId, refId, descId, btnId) {
+  const form = document.getElementById(formId);
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const headers = getSupportAuthHeaders(role);
+    if (!headers) {
+      showToast("Please sign in again to submit a support ticket.");
+      return;
+    }
+    const btn = document.getElementById(btnId);
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch("/api/support/tickets", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          category: document.getElementById(catId)?.value || "other",
+          subject: document.getElementById(subjId)?.value.trim() || "",
+          relatedRef: document.getElementById(refId)?.value.trim() || "",
+          description: document.getElementById(descId)?.value.trim() || "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Could not submit support ticket.");
+        return;
+      }
+      form.reset();
+      showToast(`Ticket ${data.ticket?.ticketCode || ""} submitted. Check My Tickets for updates.`);
+      loadSupportTickets(role);
+    } catch {
+      showToast("Network error while submitting ticket.");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+bindSupportForm("caller", "callerSupportForm", "callerSupportCategory", "callerSupportSubject", "callerSupportRef", "callerSupportDesc", "callerSupportSubmitBtn");
+bindSupportForm("host", "hostSupportForm", "hostSupportCategory", "hostSupportSubject", "hostSupportRef", "hostSupportDesc", "hostSupportSubmitBtn");
+document.getElementById("refreshCallerTicketsBtn")?.addEventListener("click", () => loadSupportTickets("caller"));
+document.getElementById("refreshHostTicketsBtn")?.addEventListener("click", () => loadSupportTickets("host"));
 
 // Caller top-up (Live Razorpay UPI Checkout when configured, Demo fallback otherwise)
 let razorpayEnabled = false;

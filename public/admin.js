@@ -112,6 +112,7 @@ async function loadOverview() {
   renderRestrictions();
   renderAuditLogs();
   renderSecurityIncidents();
+  await loadSupportTicketsAdmin();
   return { ok: true };
 }
 
@@ -688,4 +689,253 @@ document.getElementById("addHostForm").addEventListener("submit", async (e) => {
 document.getElementById("callSearch").addEventListener("input", () => { pageState.calls = 1; renderCalls(); });
 ["reportSearch", "reportSourceFilter", "reportStatusFilter"].forEach((id) => {
   document.getElementById(id).addEventListener("input", () => { pageState.reports = 1; renderReports(); });
+});
+
+// ============================================================
+// ADMIN SUPPORT TICKETS MANAGEMENT
+// ============================================================
+let supportTicketsCache = [];
+
+const ADMIN_SUPPORT_CATS = {
+  billing_wallet: "Wallet & Billing",
+  refund_review: "Refund Review",
+  safety_complaint: "Safety Complaint",
+  technical_audio: "Audio / Technical",
+  host_earnings: "Host Earnings / Payout",
+  privacy_dpdp: "Privacy / DPDP",
+  other: "Other",
+};
+
+async function loadSupportTicketsAdmin() {
+  const errEl = document.getElementById("supportActionErr");
+  if (errEl) errEl.textContent = "";
+  try {
+    const res = await fetch("/api/admin/support/tickets", {
+      headers: adminAuthHeaders(false),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    supportTicketsCache = Array.isArray(data.tickets) ? data.tickets : [];
+    const escBadge = document.getElementById("supportEscalatedBadge");
+    if (escBadge) {
+      const escCount = Number(data.summary?.escalated || 0);
+      escBadge.textContent = `${escCount} Escalated`;
+      escBadge.classList.toggle("hidden", escCount === 0);
+    }
+    renderSupportTicketsAdmin();
+  } catch {}
+}
+
+function renderSupportTicketsAdmin() {
+  const tbody = document.getElementById("supportTicketsTable");
+  if (!tbody) return;
+  const q = (document.getElementById("supportSearch")?.value || "").trim().toLowerCase();
+  const stFlt = document.getElementById("supportStatusFilter")?.value || "all";
+  const priFlt = document.getElementById("supportPriorityFilter")?.value || "all";
+  const roleFlt = document.getElementById("supportRoleFilter")?.value || "all";
+
+  const filtered = supportTicketsCache.filter((t) => {
+    if (stFlt !== "all" && t.status !== stFlt) return false;
+    if (priFlt !== "all" && t.priority !== priFlt) return false;
+    if (roleFlt !== "all" && t.requesterRole !== roleFlt) return false;
+    if (!q) return true;
+    return (
+      String(t.ticketCode || "").toLowerCase().includes(q) ||
+      String(t.subject || "").toLowerCase().includes(q) ||
+      String(t.description || "").toLowerCase().includes(q) ||
+      String(t.requesterName || "").toLowerCase().includes(q) ||
+      String(t.requesterMasked || "").toLowerCase().includes(q) ||
+      String(t.relatedRef || "").toLowerCase().includes(q)
+    );
+  });
+
+  tbody.textContent = "";
+  if (filtered.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 7;
+    td.className = "muted";
+    td.textContent = "No support tickets match the current filter.";
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  filtered.forEach((t) => {
+    const tr = document.createElement("tr");
+    if (t.priority === "escalated" && t.status !== "resolved") {
+      tr.style.background = "rgba(248, 113, 113, 0.10)";
+    }
+
+    const tdCode = document.createElement("td");
+    tdCode.textContent = t.ticketCode;
+    tr.appendChild(tdCode);
+
+    const tdPri = document.createElement("td");
+    const priSpan = document.createElement("span");
+    priSpan.className = t.priority === "escalated" ? "badge-src suspended" : "badge-src";
+    priSpan.textContent = t.priority === "escalated" ? "ESCALATED" : "Normal";
+    tdPri.appendChild(priSpan);
+    tr.appendChild(tdPri);
+
+    const tdFrom = document.createElement("td");
+    const fromStrong = document.createElement("strong");
+    fromStrong.textContent = `${t.requesterRole.toUpperCase()} • ${t.requesterName || "User"}`;
+    const fromSub = document.createElement("div");
+    fromSub.className = "muted";
+    fromSub.textContent = t.requesterMasked;
+    tdFrom.appendChild(fromStrong);
+    tdFrom.appendChild(fromSub);
+    tr.appendChild(tdFrom);
+
+    const tdDetails = document.createElement("td");
+    const catLine = document.createElement("div");
+    const catBadge = document.createElement("span");
+    catBadge.className = "badge-src";
+    catBadge.textContent = ADMIN_SUPPORT_CATS[t.category] || t.category;
+    catLine.appendChild(catBadge);
+    if (t.relatedRef) {
+      const refSpan = document.createElement("span");
+      refSpan.className = "muted";
+      refSpan.style.marginLeft = "6px";
+      refSpan.textContent = `Ref: ${t.relatedRef}`;
+      catLine.appendChild(refSpan);
+    }
+    tdDetails.appendChild(catLine);
+
+    const subjDiv = document.createElement("div");
+    subjDiv.style.cssText = "font-weight:700;margin-top:4px;";
+    subjDiv.textContent = t.subject;
+    tdDetails.appendChild(subjDiv);
+
+    const descDiv = document.createElement("div");
+    descDiv.className = "muted";
+    descDiv.style.cssText = "white-space:pre-wrap;word-break:break-word;margin-top:2px;";
+    descDiv.textContent = t.description;
+    tdDetails.appendChild(descDiv);
+
+    if (t.adminReply) {
+      const repDiv = document.createElement("div");
+      repDiv.style.cssText = "color:#a7f3d0;font-size:0.82rem;margin-top:4px;";
+      repDiv.textContent = `User Reply: ${t.adminReply}`;
+      tdDetails.appendChild(repDiv);
+    }
+    if (t.adminPrivateNote) {
+      const noteDiv = document.createElement("div");
+      noteDiv.style.cssText = "color:#fde68a;font-size:0.8rem;margin-top:2px;";
+      noteDiv.textContent = `Private Note: ${t.adminPrivateNote}`;
+      tdDetails.appendChild(noteDiv);
+    }
+    tr.appendChild(tdDetails);
+
+    const tdSt = document.createElement("td");
+    const stSpan = document.createElement("span");
+    stSpan.className =
+      t.status === "resolved"
+        ? "badge-src approved"
+        : t.status === "in_progress"
+        ? "badge-src call"
+        : "badge-src pending";
+    stSpan.textContent = t.status === "in_progress" ? "In Progress" : t.status === "resolved" ? "Resolved" : "Open";
+    tdSt.appendChild(stSpan);
+    tr.appendChild(tdSt);
+
+    const tdTime = document.createElement("td");
+    tdTime.className = "muted";
+    tdTime.textContent = t.updatedAt ? new Date(t.updatedAt).toLocaleString() : "";
+    tr.appendChild(tdTime);
+
+    const tdAct = document.createElement("td");
+    tdAct.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+
+    const btnUpdate = document.createElement("button");
+    btnUpdate.className = "btn btn-green";
+    btnUpdate.textContent = "Reply / Status";
+    btnUpdate.addEventListener("click", () => updateSupportTicketPrompt(t));
+    tdAct.appendChild(btnUpdate);
+
+    const btnEsc = document.createElement("button");
+    btnEsc.className = t.priority === "escalated" ? "btn btn-muted" : "btn btn-red";
+    btnEsc.textContent = t.priority === "escalated" ? "De-escalate" : "Escalate";
+    btnEsc.addEventListener("click", () => toggleSupportTicketEscalation(t));
+    tdAct.appendChild(btnEsc);
+
+    tr.appendChild(tdAct);
+    tbody.appendChild(tr);
+  });
+}
+
+async function updateSupportTicketPrompt(ticket) {
+  const errEl = document.getElementById("supportActionErr");
+  if (errEl) errEl.textContent = "";
+  const statusInput = prompt(
+    `Set status for ${ticket.ticketCode} (open / in_progress / resolved):`,
+    ticket.status || "in_progress"
+  );
+  if (statusInput === null) return;
+  const nextStatus = statusInput.trim().toLowerCase();
+  if (!["open", "in_progress", "resolved"].includes(nextStatus)) {
+    if (errEl) errEl.textContent = "Status must be open, in_progress, or resolved.";
+    return;
+  }
+  const replyInput = prompt(
+    `User-visible reply for ${ticket.ticketCode} (shown in user's My Tickets):`,
+    ticket.adminReply || ""
+  );
+  if (replyInput === null) return;
+  const noteInput = prompt(
+    `Private Admin action note for ${ticket.ticketCode} (NOT shown to user):`,
+    ticket.adminPrivateNote || ""
+  );
+  if (noteInput === null) return;
+
+  const res = await fetch(`/api/admin/support/tickets/${encodeURIComponent(ticket.ticketCode)}`, {
+    method: "POST",
+    headers: adminAuthHeaders(true),
+    body: JSON.stringify({
+      status: nextStatus,
+      adminReply: replyInput,
+      adminPrivateNote: noteInput,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (errEl) errEl.textContent = data.error || "Could not update support ticket.";
+    return;
+  }
+  showBanner(`Support ticket ${ticket.ticketCode} updated (${nextStatus}).`);
+  loadOverview();
+}
+
+async function toggleSupportTicketEscalation(ticket) {
+  const errEl = document.getElementById("supportActionErr");
+  if (errEl) errEl.textContent = "";
+  const nextPriority = ticket.priority === "escalated" ? "normal" : "escalated";
+  const noteInput = prompt(
+    nextPriority === "escalated"
+      ? `Private escalation note for ${ticket.ticketCode}:`
+      : `Private de-escalation note for ${ticket.ticketCode}:`,
+    ticket.adminPrivateNote || ""
+  );
+  if (noteInput === null) return;
+
+  const res = await fetch(`/api/admin/support/tickets/${encodeURIComponent(ticket.ticketCode)}`, {
+    method: "POST",
+    headers: adminAuthHeaders(true),
+    body: JSON.stringify({
+      priority: nextPriority,
+      adminPrivateNote: noteInput,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (errEl) errEl.textContent = data.error || "Could not update ticket priority.";
+    return;
+  }
+  showBanner(`Ticket ${ticket.ticketCode} priority set to ${nextPriority}.`);
+  loadOverview();
+}
+
+["supportSearch", "supportStatusFilter", "supportPriorityFilter", "supportRoleFilter"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("input", () => renderSupportTicketsAdmin());
 });

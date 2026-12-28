@@ -500,6 +500,33 @@
           </div>
           <p class="muted small mt-12"><a href="/privacy" target="_blank" rel="noopener" class="legal-link">Read Full Privacy Policy</a></p>
         </div>
+
+        <div class="glass-card mt-16" id="callerSupportSection">
+          <h3>Help &amp; Support</h3>
+          <p class="muted small">Submit billing, refund, technical, or safety requests. For urgent in-call abuse, always use the in-call <strong>Report / Block</strong> button immediately.</p>
+          <p class="muted small" style="color:#fcd34d;margin-top:6px;">Never share passwords, OTPs, Aadhaar, PAN, or bank PINs here. No document uploads are accepted. Replies appear in My Tickets below.</p>
+          <form id="callerSupportForm" class="mt-12" style="display:flex;flex-direction:column;gap:8px;">
+            <select id="callerSupportCategory" class="compact-select" required>
+              <option value="billing_wallet">Wallet &amp; Billing Issue</option>
+              <option value="refund_review">Refund Review</option>
+              <option value="technical_audio">Audio / Technical Issue</option>
+              <option value="safety_complaint">Safety Complaint</option>
+              <option value="privacy_dpdp">Privacy / Account Request</option>
+              <option value="other">Other</option>
+            </select>
+            <input id="callerSupportSubject" type="text" placeholder="Short subject (e.g. Call dropped or top-up question)" maxlength="120" required class="compact-select" />
+            <input id="callerSupportRef" type="text" placeholder="Optional Call ID or Payment Order ID" maxlength="80" class="compact-select" />
+            <textarea id="callerSupportDesc" rows="3" maxlength="1000" required placeholder="Describe what happened (max 1000 characters)..." class="compact-select" style="resize:vertical;min-height:70px;font-family:inherit;"></textarea>
+            <button type="submit" id="callerSupportSubmitBtn" class="btn neon-btn">Submit Support Ticket</button>
+          </form>
+          <div class="card-row mt-16">
+            <h4 style="margin:0;">My Tickets</h4>
+            <button type="button" id="refreshCallerTicketsBtn" class="btn glass-btn">Refresh</button>
+          </div>
+          <div id="callerTicketsList" class="mt-12">
+            <p class="muted small">No support tickets submitted yet.</p>
+          </div>
+        </div>
       </div>
 
       <nav class="bottom-nav">
@@ -547,6 +574,31 @@
         </div>
         <div id="hostHistoryList" class="mt-12">
           <p class="muted small">Tap Refresh to load recent calls and payouts.</p>
+        </div>
+      </div>
+
+      <div class="glass-card mt-16" id="hostSupportSection">
+        <h3>Host Help &amp; Support</h3>
+        <p class="muted small">Report technical problems, earnings/payout questions, or abusive-caller follow-ups. During an active call, use <strong>Report / Block</strong> immediately.</p>
+        <p class="muted small" style="color:#fcd34d;margin-top:6px;">Never share passwords, OTPs, Aadhaar, PAN, or bank PINs here. No document uploads are accepted. Replies appear in My Tickets below.</p>
+        <form id="hostSupportForm" class="mt-12" style="display:flex;flex-direction:column;gap:8px;">
+          <select id="hostSupportCategory" class="compact-select" required>
+            <option value="host_earnings">Host Earnings / Payout Dispute</option>
+            <option value="safety_complaint">Safety / Abusive Caller Follow-up</option>
+            <option value="technical_audio">Audio / Technical Issue</option>
+            <option value="other">Other</option>
+          </select>
+          <input id="hostSupportSubject" type="text" placeholder="Short subject (e.g. Payout query or audio issue)" maxlength="120" required class="compact-select" />
+          <input id="hostSupportRef" type="text" placeholder="Optional Call ID" maxlength="80" class="compact-select" />
+          <textarea id="hostSupportDesc" rows="3" maxlength="1000" required placeholder="Describe your issue (max 1000 characters)..." class="compact-select" style="resize:vertical;min-height:70px;font-family:inherit;"></textarea>
+          <button type="submit" id="hostSupportSubmitBtn" class="btn neon-btn">Submit Host Ticket</button>
+        </form>
+        <div class="card-row mt-16">
+          <h4 style="margin:0;">My Tickets</h4>
+          <button type="button" id="refreshHostTicketsBtn" class="btn glass-btn">Refresh</button>
+        </div>
+        <div id="hostTicketsList" class="mt-12">
+          <p class="muted small">No support tickets submitted yet.</p>
         </div>
       </div>
     </main>
