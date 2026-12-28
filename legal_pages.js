@@ -71,7 +71,7 @@ function renderLegalShell(title, bodyHtml) {
       </nav>
     </div>
     <h1>${title}</h1>
-    <div class="meta">Platform: KochiConnect (18+ Safe Audio &amp; Chat) &bull; Kochi, Kerala, India</div>
+    <div class="meta">Platform: Kochi Connect (18+ Safe Audio &amp; Chat) &bull; Operated by Assist’R &bull; Kochi, Kerala, India</div>
     ${bodyHtml}
     <a class="back" href="/">&larr; Return to KochiConnect</a>
   </div>
@@ -84,17 +84,17 @@ const LEGAL_PAGES = {
     "Terms of Service (18+)",
     `<h2>1. Eligibility &amp; 18+ Restriction</h2>
      <p>You must be at least <strong>18 years of age</strong> to access or use KochiConnect. Minors are strictly prohibited. Accounts suspected of underage use or policy violations are restricted immediately.</p>
-     <h2>2. Strictly SFW Community</h2>
-     <p>KochiConnect is a friendly 1-on-1 social audio and text conversation platform. Harassment, abusive speech, hate speech, nudity, explicit sexual solicitation, sharing unsolicited phone numbers, spam links, or fraud result in immediate blocking and account bans.</p>
-     <h2>3. Pay-Per-Minute Pricing &amp; Wallets</h2>
-     <p>Wallet top-ups are offered in prepaid INR coin packs (₹99, ₹299, ₹499). Paid voice calls are billed cumulatively from your prepaid wallet (standard rate ₹10/minute; minimum 10-second active audio billing increments). Failed audio connections are charged ₹0.00.</p>
+     <h2>2. Strictly SFW Community &amp; Prohibited Services</h2>
+     <p>Kochi Connect (operated by Assist’R) is a friendly 1-on-1 social audio and text conversation platform. <strong>Escort services, sexual services, and explicit or adult content are strictly prohibited.</strong> Harassment, abusive speech, hate speech, nudity, sexual requests or solicitation, sharing unsolicited phone numbers, spam links, or fraud result in immediate blocking and permanent account bans.</p>
+     <h2>3. Pay-Per-Minute Pricing &amp; Wallet Credits</h2>
+     <p>Wallet top-ups are offered in prepaid INR packs (₹99, ₹299, ₹499). Wallet credits are <strong>closed-loop service credits</strong> that are <strong>non-transferable</strong>, <strong>non-withdrawable</strong> (not redeemable for cash), and <strong>usable only for eligible Kochi Connect services</strong>. Paid voice calls are billed cumulatively from your prepaid wallet (standard rate ₹10/minute; minimum 10-second active audio billing increments). Failed audio connections are charged ₹0.00.</p>
      <h2>4. Host Revenue Share</h2>
      <p>Approved hosts earn <strong>40%</strong> of billable call charges (₹4.00/minute on a ₹10/minute call); KochiConnect retains <strong>60%</strong> (₹6.00/minute) for platform, audio infrastructure, payment gateway, and operational costs.</p>`
   ),
   privacy: renderLegalShell(
     "Privacy Policy & DPDP Act 2023 Notice",
     `<h2>1. Data Fiduciary &amp; Explicit Consent</h2>
-     <p>KochiConnect acts as the Data Fiduciary for personal data collected on this platform under India's <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>. By registering via OTP and confirming consent, you consent to processing only the data necessary to operate KochiConnect safely.</p>
+     <p><strong>Assist’R</strong>, operating Kochi Connect, acts as the Data Fiduciary for personal data collected on this platform under India's <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>. By registering via OTP and confirming consent, you consent to processing only the data necessary to operate Kochi Connect safely.</p>
      <h2>2. Personal Data We Collect &amp; Minimisation</h2>
      <ul>
        <li><strong>Callers:</strong> 10-digit Indian mobile number (for OTP wallet protection), chosen display name, optional gender preference/language, wallet balances, Razorpay order/payment IDs, and call billing durations.</li>
@@ -117,8 +117,8 @@ const LEGAL_PAGES = {
   ),
   refund: renderLegalShell(
     "Refund & Cancellation Policy",
-    `<h2>1. Prepaid Wallet Top-Ups</h2>
-     <p>Wallet coin packs (₹99, ₹299, ₹499) are digital prepaid credits used for live 1-on-1 voice calls on KochiConnect and are non-transferable.</p>
+    `<h2>1. Prepaid Wallet Credits</h2>
+     <p>Wallet packs (₹99, ₹299, ₹499) on Kochi Connect (operated by Assist’R) are prepaid <strong>closed-loop service credits</strong>. They are <strong>non-transferable</strong>, <strong>non-withdrawable</strong> (not redeemable for cash), and <strong>usable only for eligible Kochi Connect services</strong>.</p>
      <h2>2. Failed or Double-Debited Payments</h2>
      <p>If an amount is debited from your bank/UPI account during a failed, cancelled, or timed-out Razorpay payment without coins being credited to your KochiConnect wallet, it is automatically reversed by Razorpay/your bank within <strong>5–7 business days</strong>.</p>
      <h2>3. Dropped Calls &amp; Failed Audio</h2>
@@ -131,7 +131,8 @@ const LEGAL_PAGES = {
     `<h2>Customer Support &amp; DPDP Grievance Officer</h2>
      <p>If you have questions about payments, refunds, safety reports, 18+ compliance, or DPDP personal data access/correction/erasure requests, please reach out:</p>
      <ul>
-       <li><strong>Platform Name:</strong> KochiConnect</li>
+       <li><strong>Platform Name:</strong> Kochi Connect</li>
+       <li><strong>Operated By:</strong> Assist’R</li>
        <li><strong>Location:</strong> Kochi, Ernakulam District, Kerala, India</li>
        <li><strong>Grievance &amp; Safety Support:</strong> Use the in-app <em>Report / Block</em> button for urgent abuse takedowns, or email <strong>grievance@kochiconnect.in</strong> (include your masked phone last 4 digits or Razorpay Order ID).</li>
        <li><strong>Response Timeline:</strong> Safety takedowns and DPDP data grievances are reviewed within 24–72 hours.</li>

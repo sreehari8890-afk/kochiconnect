@@ -1151,6 +1151,304 @@ function createPostgresStore(options = {}) {
     });
   }
 
+  async function countOpenSupportTickets(requesterRole, requesterKey) {
+    const res = await query(
+      `select count(*)::int as cnt
+       from public.support_tickets
+       where requester_role = $1 and requester_key = $2 and status = 'open'`,
+      [String(requesterRole), String(requesterKey)]
+    );
+    return Number(res.rows[0]?.cnt || 0);
+  }
+
+  async function createSupportTicket({
+    ticketCode,
+    requesterRole,
+    requesterKey,
+    requesterName = "",
+    category,
+    subject,
+    description,
+    relatedRef = "",
+  }) {
+    const res = await query(
+      `insert into public.support_tickets (
+         ticket_code, requester_role, requester_key, requester_name,
+         category, priority, status, subject, description, related_ref
+       )
+       values ($1, $2, $3, $4, $5, 'normal', 'open', $6, $7, $8)
+       returning ticket_code, requester_role, requester_key, requester_name,
+                 category, priority, status, subject, description, related_ref,
+                 admin_reply, created_at, updated_at, resolved_at`,
+      [
+        String(ticketCode),
+        String(requesterRole),
+        String(requesterKey),
+        String(requesterName || ""),
+        String(category),
+        String(subject),
+        String(description),
+        String(relatedRef || ""),
+      ]
+    );
+    const r = res.rows[0];
+    return {
+      ticketCode: r.ticket_code,
+      requesterRole: r.requester_role,
+      category: r.category,
+      priority: r.priority,
+      status: r.status,
+      subject: r.subject,
+      description: r.description,
+      relatedRef: r.related_ref || "",
+      adminReply: r.admin_reply || "",
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      resolvedAt: r.resolved_at || null,
+    };
+  }
+
+  async function createSupportTicketAtomic({
+    ticketCode,
+    requesterRole,
+    requesterKey,
+    requesterName = "",
+    category,
+    subject,
+    description,
+    relatedRef = "",
+    maxOpen = 3,
+  }) {
+    return withTransaction(async (client) => {
+      const lockKey = `support_open:${String(requesterRole)}:${String(requesterKey)}`;
+      await client.query(`select pg_advisory_xact_lock(hashtext($1))`, [lockKey]);
+      const countRes = await client.query(
+        `select count(*)::int as cnt
+         from public.support_tickets
+         where requester_role = $1 and requester_key = $2 and status = 'open'`,
+        [String(requesterRole), String(requesterKey)]
+      );
+      const openCount = Number(countRes.rows[0]?.cnt || 0);
+      if (openCount >= Number(maxOpen || 3)) {
+        return { ok: false, code: "max_open_tickets", openCount };
+      }
+      const res = await client.query(
+        `insert into public.support_tickets (
+           ticket_code, requester_role, requester_key, requester_name,
+           category, priority, status, subject, description, related_ref
+         )
+         values ($1, $2, $3, $4, $5, 'normal', 'open', $6, $7, $8)
+         returning ticket_code, requester_role, requester_key, requester_name,
+                   category, priority, status, subject, description, related_ref,
+                   admin_reply, created_at, updated_at, resolved_at`,
+        [
+          String(ticketCode),
+          String(requesterRole),
+          String(requesterKey),
+          String(requesterName || ""),
+          String(category),
+          String(subject),
+          String(description),
+          String(relatedRef || ""),
+        ]
+      );
+      const r = res.rows[0];
+      return {
+        ok: true,
+        ticket: {
+          ticketCode: r.ticket_code,
+          requesterRole: r.requester_role,
+          category: r.category,
+          priority: r.priority,
+          status: r.status,
+          subject: r.subject,
+          description: r.description,
+          relatedRef: r.related_ref || "",
+          adminReply: r.admin_reply || "",
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+          resolvedAt: r.resolved_at || null,
+        },
+      };
+    });
+  }
+
+  async function getSupportTicketForRequester(requesterRole, requesterKey, ticketCode) {
+    const res = await query(
+      `select ticket_code, requester_role, category, priority, status,
+              subject, description, related_ref, admin_reply,
+              created_at, updated_at, resolved_at
+       from public.support_tickets
+       where ticket_code = $1 and requester_role = $2 and requester_key = $3
+       limit 1`,
+      [String(ticketCode), String(requesterRole), String(requesterKey)]
+    );
+    if (res.rowCount === 0) return null;
+    const r = res.rows[0];
+    return {
+      ticketCode: r.ticket_code,
+      requesterRole: r.requester_role,
+      category: r.category,
+      priority: r.priority,
+      status: r.status,
+      subject: r.subject,
+      description: r.description,
+      relatedRef: r.related_ref || "",
+      adminReply: r.admin_reply || "",
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      resolvedAt: r.resolved_at || null,
+    };
+  }
+
+  async function listSupportTicketsForRequester(requesterRole, requesterKey, limit = 50) {
+    const res = await query(
+      `select ticket_code, requester_role, category, priority, status,
+              subject, description, related_ref, admin_reply,
+              created_at, updated_at, resolved_at
+       from public.support_tickets
+       where requester_role = $1 and requester_key = $2
+       order by created_at desc
+       limit $3`,
+      [String(requesterRole), String(requesterKey), Math.min(100, Math.max(1, Number(limit) || 50))]
+    );
+    return res.rows.map((r) => ({
+      ticketCode: r.ticket_code,
+      requesterRole: r.requester_role,
+      category: r.category,
+      priority: r.priority,
+      status: r.status,
+      subject: r.subject,
+      description: r.description,
+      relatedRef: r.related_ref || "",
+      adminReply: r.admin_reply || "",
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      resolvedAt: r.resolved_at || null,
+    }));
+  }
+
+  async function listSupportTicketsAdmin(limit = 200) {
+    const res = await query(
+      `select ticket_code, requester_role, requester_key, requester_name,
+              category, priority, status, subject, description, related_ref,
+              admin_reply, admin_private_note, handled_by,
+              escalated_at, resolved_at, created_at, updated_at
+       from public.support_tickets
+       order by
+         case when priority = 'escalated' then 0 else 1 end,
+         case when status = 'open' then 0 when status = 'in_progress' then 1 else 2 end,
+         created_at desc
+       limit $1`,
+      [Math.min(300, Math.max(1, Number(limit) || 200))]
+    );
+    return res.rows.map((r) => ({
+      ticketCode: r.ticket_code,
+      requesterRole: r.requester_role,
+      requesterMasked:
+        r.requester_role === "caller"
+          ? `******${String(r.requester_key || "").slice(-4)}`
+          : String(r.requester_key || ""),
+      requesterName: r.requester_name || "",
+      category: r.category,
+      priority: r.priority,
+      status: r.status,
+      subject: r.subject,
+      description: r.description,
+      relatedRef: r.related_ref || "",
+      adminReply: r.admin_reply || "",
+      adminPrivateNote: r.admin_private_note || "",
+      handledBy: r.handled_by || "",
+      escalatedAt: r.escalated_at || null,
+      resolvedAt: r.resolved_at || null,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async function updateSupportTicketAdmin({
+    ticketCode,
+    status,
+    priority,
+    adminReply,
+    adminPrivateNote,
+    actor,
+  }) {
+    return withTransaction(async (client) => {
+      const existingRes = await client.query(
+        `select * from public.support_tickets where ticket_code = $1 for update`,
+        [String(ticketCode)]
+      );
+      if (existingRes.rowCount === 0) return null;
+      const cur = existingRes.rows[0];
+      const nextStatus = status || cur.status;
+      const nextPriority = priority || cur.priority;
+      const nextReply = adminReply !== undefined ? String(adminReply) : cur.admin_reply;
+      const nextNote = adminPrivateNote !== undefined ? String(adminPrivateNote) : cur.admin_private_note;
+      const nextEscalatedAt =
+        nextPriority === "escalated" ? cur.escalated_at || new Date().toISOString() : null;
+      const nextResolvedAt =
+        nextStatus === "resolved" ? cur.resolved_at || new Date().toISOString() : null;
+
+      const updRes = await client.query(
+        `update public.support_tickets
+         set status = $2,
+             priority = $3,
+             admin_reply = $4,
+             admin_private_note = $5,
+             handled_by = $6,
+             escalated_at = $7,
+             resolved_at = $8,
+             updated_at = now()
+         where ticket_code = $1
+         returning ticket_code, requester_role, requester_key, requester_name,
+                   category, priority, status, subject, description, related_ref,
+                   admin_reply, admin_private_note, handled_by,
+                   escalated_at, resolved_at, created_at, updated_at`,
+        [
+          String(ticketCode),
+          nextStatus,
+          nextPriority,
+          nextReply,
+          nextNote,
+          String(actor || "admin_pin_session"),
+          nextEscalatedAt,
+          nextResolvedAt,
+        ]
+      );
+      const extLogId = `adm_sup_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+      const detailSummary = `status=${nextStatus}, priority=${nextPriority}${nextNote ? `, note=${nextNote.slice(0, 120)}` : ""}`;
+      await client.query(
+        `insert into public.admin_audit_logs (external_log_id, action, actor, target, details)
+         values ($1, 'support_ticket_update', $2, $3, $4)`,
+        [extLogId, String(actor || "admin_pin_session"), String(ticketCode), detailSummary]
+      );
+      const r = updRes.rows[0];
+      return {
+        ticketCode: r.ticket_code,
+        requesterRole: r.requester_role,
+        requesterMasked:
+          r.requester_role === "caller"
+            ? `******${String(r.requester_key || "").slice(-4)}`
+            : String(r.requester_key || ""),
+        requesterName: r.requester_name || "",
+        category: r.category,
+        priority: r.priority,
+        status: r.status,
+        subject: r.subject,
+        description: r.description,
+        relatedRef: r.related_ref || "",
+        adminReply: r.admin_reply || "",
+        adminPrivateNote: r.admin_private_note || "",
+        handledBy: r.handled_by || "",
+        escalatedAt: r.escalated_at || null,
+        resolvedAt: r.resolved_at || null,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      };
+    });
+  }
+
   async function getAdminOverviewAdmin() {
     const hasSecTable = await hasSecurityIncidentsTable();
     const [
@@ -1437,6 +1735,13 @@ function createPostgresStore(options = {}) {
     banTargetAdmin,
     unbanTargetAdmin,
     reviewReportAdmin,
+    countOpenSupportTickets,
+    createSupportTicket,
+    createSupportTicketAtomic,
+    getSupportTicketForRequester,
+    listSupportTicketsForRequester,
+    listSupportTicketsAdmin,
+    updateSupportTicketAdmin,
     getAdminOverviewAdmin,
   };
 }

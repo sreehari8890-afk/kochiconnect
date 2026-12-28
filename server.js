@@ -2035,6 +2035,370 @@ app.post("/api/admin/moderation/review", requireAdmin, asyncRoute(async (req, re
   return res.json({ ok: true, reportId, status: report.status, reviewedAt: report.reviewedAt });
 }));
 
+// ============================================================
+// CUSTOMER & HOST SUPPORT TICKETS MODULE
+// ============================================================
+const SUPPORT_CATEGORIES = new Set([
+  "billing_wallet",
+  "refund_review",
+  "safety_complaint",
+  "technical_audio",
+  "host_earnings",
+  "privacy_dpdp",
+  "other",
+]);
+const SUPPORT_STATUSES = new Set(["open", "in_progress", "resolved"]);
+const SUPPORT_PRIORITIES = new Set(["normal", "escalated"]);
+const MAX_OPEN_SUPPORT_TICKETS = 3;
+const HOST_SUPPORT_SESSION_MAX_MS = 12 * 60 * 60 * 1000; // 12 hours
+const hostSupportSessions = new Map(); // sha256(token) -> { hostCode, displayName, expiresAt }
+const supportCreateLimiter = new Map();
+const supportReadLimiter = new Map();
+
+function pruneExpiredHostSupportSessions(nowMs = Date.now()) {
+  let pruned = 0;
+  for (const [hash, rec] of hostSupportSessions.entries()) {
+    if (!rec || nowMs > rec.expiresAt) {
+      hostSupportSessions.delete(hash);
+      pruned += 1;
+    }
+  }
+  return pruned;
+}
+
+const hostSupportPruneTimer = setInterval(() => {
+  pruneExpiredHostSupportSessions();
+}, 10 * 60 * 1000);
+if (typeof hostSupportPruneTimer.unref === "function") {
+  hostSupportPruneTimer.unref();
+}
+
+function issueHostSupportToken(hostCode, displayName) {
+  pruneExpiredHostSupportSessions();
+  const code = String(hostCode || "").trim().toUpperCase();
+  const raw = crypto.randomBytes(24).toString("hex");
+  const hash = sha256Hex(raw);
+  hostSupportSessions.set(hash, {
+    hostCode: code,
+    displayName: String(displayName || code),
+    expiresAt: Date.now() + HOST_SUPPORT_SESSION_MAX_MS,
+  });
+  return raw;
+}
+
+function revokeHostSupportSessions(hostCode) {
+  const code = String(hostCode || "").trim().toUpperCase();
+  for (const [hash, rec] of hostSupportSessions.entries()) {
+    if (rec.hostCode === code) {
+      hostSupportSessions.delete(hash);
+    }
+  }
+}
+
+async function verifyHostSupportCredentials(rawCode, rawToken) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  const token = String(rawToken || "").trim();
+  if (!code || !token || token.length < 16) return null;
+  const hash = sha256Hex(token);
+  const sess = hostSupportSessions.get(hash);
+  if (!sess || sess.hostCode !== code) return null;
+  if (Date.now() > sess.expiresAt) {
+    hostSupportSessions.delete(hash);
+    return null;
+  }
+  const hostRecord = pgStore ? await pgStore.getHostByCode(code) : db.hosts[code];
+  if (!hostRecord || String(hostRecord.status || "approved") !== "approved") {
+    hostSupportSessions.delete(hash);
+    return null;
+  }
+  return {
+    role: "host",
+    key: code,
+    name: String(hostRecord.displayName || sess.displayName || code),
+  };
+}
+
+async function authenticateSupportRequester(req) {
+  const hostCode = String(req.headers["x-host-code"] || "").trim().toUpperCase();
+  const hostToken = String(req.headers["x-host-token"] || "").trim();
+  if (hostCode || hostToken) {
+    return verifyHostSupportCredentials(hostCode, hostToken);
+  }
+  const { phone, sessionToken } = readCallerAuthHeaders(req);
+  if (!phone || !sessionToken) return null;
+  const caller = await verifyCallerCredentials(phone, sessionToken);
+  if (!caller) return null;
+  return {
+    role: "caller",
+    key: phone,
+    name: String(caller.displayName || `Caller ${phone.slice(-4)}`),
+  };
+}
+
+function ensureSupportStore() {
+  if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
+}
+
+function formatTicketForRequester(t) {
+  return {
+    ticketCode: t.ticketCode,
+    requesterRole: t.requesterRole,
+    category: t.category,
+    priority: t.priority,
+    status: t.status,
+    subject: t.subject,
+    description: t.description,
+    relatedRef: t.relatedRef || "",
+    adminReply: t.adminReply || "",
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    resolvedAt: t.resolvedAt || null,
+  };
+}
+
+function formatTicketForAdmin(t) {
+  return {
+    ticketCode: t.ticketCode,
+    requesterRole: t.requesterRole,
+    requesterMasked:
+      t.requesterRole === "caller"
+        ? `******${String(t.requesterKey || "").slice(-4)}`
+        : String(t.requesterKey || ""),
+    requesterName: t.requesterName || "",
+    category: t.category,
+    priority: t.priority,
+    status: t.status,
+    subject: t.subject,
+    description: t.description,
+    relatedRef: t.relatedRef || "",
+    adminReply: t.adminReply || "",
+    adminPrivateNote: t.adminPrivateNote || "",
+    handledBy: t.handledBy || "",
+    escalatedAt: t.escalatedAt || null,
+    resolvedAt: t.resolvedAt || null,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+  };
+}
+
+app.post("/api/support/tickets", asyncRoute(async (req, res) => {
+  const requester = await authenticateSupportRequester(req);
+  if (!requester) {
+    return res.status(401).json({ error: "Please sign in as a customer or host to submit a support ticket." });
+  }
+  const ipHash = hashIpForModeration(getClientIp(req));
+  if (!checkRateLimit(supportCreateLimiter, `${requester.role}:${requester.key}`, 5, 15 * 60 * 1000).allowed ||
+      !checkRateLimit(supportCreateLimiter, `ip:${ipHash}`, 10, 15 * 60 * 1000).allowed) {
+    return res.status(429).json({ error: "Too many support requests submitted recently. Please wait a few minutes." });
+  }
+
+  const category = String(req.body?.category || "").trim().toLowerCase();
+  if (!SUPPORT_CATEGORIES.has(category)) {
+    return res.status(400).json({ error: "Please select a valid support category." });
+  }
+  const subject = sanitizeChatText(req.body?.subject || "", 120);
+  const description = sanitizeChatText(req.body?.description || "", 1000);
+  const relatedRef = sanitizeChatText(req.body?.relatedRef || "", 80);
+
+  if (subject.length < 3) {
+    return res.status(400).json({ error: "Please enter a brief subject (at least 3 characters)." });
+  }
+  if (description.length < 5) {
+    return res.status(400).json({ error: "Please describe your issue (at least 5 characters)." });
+  }
+
+  const ticketCode = `KC-SUP-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+
+  if (pgStore) {
+    const atomicRes = await pgStore.createSupportTicketAtomic({
+      ticketCode,
+      requesterRole: requester.role,
+      requesterKey: requester.key,
+      requesterName: requester.name,
+      category,
+      subject,
+      description,
+      relatedRef,
+      maxOpen: MAX_OPEN_SUPPORT_TICKETS,
+    });
+    if (!atomicRes.ok && atomicRes.code === "max_open_tickets") {
+      return res.status(429).json({
+        error: `You already have ${MAX_OPEN_SUPPORT_TICKETS} open support tickets. Please wait for an existing ticket to be reviewed before opening a new one.`,
+      });
+    }
+    return res.status(201).json({ ok: true, ticket: atomicRes.ticket });
+  }
+
+  ensureSupportStore();
+  const openCount = db.supportTickets.filter(
+    (t) => t.requesterRole === requester.role && t.requesterKey === requester.key && t.status === "open"
+  ).length;
+  if (openCount >= MAX_OPEN_SUPPORT_TICKETS) {
+    return res.status(429).json({
+      error: `You already have ${MAX_OPEN_SUPPORT_TICKETS} open support tickets. Please wait for an existing ticket to be reviewed before opening a new one.`,
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const record = {
+    ticketCode,
+    requesterRole: requester.role,
+    requesterKey: requester.key,
+    requesterName: requester.name,
+    category,
+    priority: "normal",
+    status: "open",
+    subject,
+    description,
+    relatedRef,
+    adminReply: "",
+    adminPrivateNote: "",
+    handledBy: "",
+    escalatedAt: null,
+    resolvedAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  db.supportTickets.unshift(record);
+  if (db.supportTickets.length > 1000) db.supportTickets.length = 1000;
+  saveDb(db);
+  return res.status(201).json({ ok: true, ticket: formatTicketForRequester(record) });
+}));
+
+app.get("/api/support/tickets", asyncRoute(async (req, res) => {
+  const requester = await authenticateSupportRequester(req);
+  if (!requester) {
+    return res.status(401).json({ error: "Please sign in to view your support tickets." });
+  }
+  if (!checkRateLimit(supportReadLimiter, `${requester.role}:${requester.key}`, 30, 5 * 60 * 1000).allowed) {
+    return res.status(429).json({ error: "Too many support ticket lookups. Please wait a moment and try again." });
+  }
+  if (pgStore) {
+    const tickets = await pgStore.listSupportTicketsForRequester(requester.role, requester.key, 50);
+    return res.json({ ok: true, tickets });
+  }
+  ensureSupportStore();
+  const tickets = db.supportTickets
+    .filter((t) => t.requesterRole === requester.role && t.requesterKey === requester.key)
+    .slice(0, 50)
+    .map(formatTicketForRequester);
+  return res.json({ ok: true, tickets });
+}));
+
+app.get("/api/support/tickets/:code", asyncRoute(async (req, res) => {
+  const requester = await authenticateSupportRequester(req);
+  if (!requester) {
+    return res.status(401).json({ error: "Please sign in to view this support ticket." });
+  }
+  if (!checkRateLimit(supportReadLimiter, `${requester.role}:${requester.key}`, 30, 5 * 60 * 1000).allowed) {
+    return res.status(429).json({ error: "Too many support ticket lookups. Please wait a moment and try again." });
+  }
+  const code = String(req.params.code || "").trim().toUpperCase();
+  if (pgStore) {
+    const match = await pgStore.getSupportTicketForRequester(requester.role, requester.key, code);
+    if (!match) return res.status(404).json({ error: "Support ticket not found." });
+    return res.json({ ok: true, ticket: match });
+  }
+  ensureSupportStore();
+  const match = db.supportTickets.find(
+    (t) => t.ticketCode === code && t.requesterRole === requester.role && t.requesterKey === requester.key
+  );
+  if (!match) return res.status(404).json({ error: "Support ticket not found." });
+  return res.json({ ok: true, ticket: formatTicketForRequester(match) });
+}));
+
+app.get("/api/admin/support/tickets", requireAdmin, asyncRoute(async (_req, res) => {
+  let tickets;
+  if (pgStore) {
+    tickets = await pgStore.listSupportTicketsAdmin(200);
+  } else {
+    ensureSupportStore();
+    const priRank = (p) => (p === "escalated" ? 0 : 1);
+    const stRank = (s) => (s === "open" ? 0 : s === "in_progress" ? 1 : 2);
+    tickets = [...db.supportTickets]
+      .sort((a, b) => {
+        const pd = priRank(a.priority) - priRank(b.priority);
+        if (pd !== 0) return pd;
+        const sd = stRank(a.status) - stRank(b.status);
+        if (sd !== 0) return sd;
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      })
+      .slice(0, 200)
+      .map(formatTicketForAdmin);
+  }
+  const summary = {
+    total: tickets.length,
+    open: tickets.filter((t) => t.status === "open").length,
+    inProgress: tickets.filter((t) => t.status === "in_progress").length,
+    resolved: tickets.filter((t) => t.status === "resolved").length,
+    escalated: tickets.filter((t) => t.priority === "escalated" && t.status !== "resolved").length,
+  };
+  return res.json({ ok: true, summary, tickets });
+}));
+
+app.post("/api/admin/support/tickets/:code", requireAdmin, asyncRoute(async (req, res) => {
+  const ticketCode = String(req.params.code || "").trim().toUpperCase();
+  if (!ticketCode) return res.status(400).json({ error: "Ticket code is required." });
+
+  const statusRaw = req.body?.status !== undefined ? String(req.body.status).trim().toLowerCase() : undefined;
+  const priorityRaw = req.body?.priority !== undefined ? String(req.body.priority).trim().toLowerCase() : undefined;
+  if (statusRaw !== undefined && !SUPPORT_STATUSES.has(statusRaw)) {
+    return res.status(400).json({ error: "Status must be open, in_progress, or resolved." });
+  }
+  if (priorityRaw !== undefined && !SUPPORT_PRIORITIES.has(priorityRaw)) {
+    return res.status(400).json({ error: "Priority must be normal or escalated." });
+  }
+
+  const adminReply = req.body?.adminReply !== undefined ? sanitizeChatText(req.body.adminReply, 1000) : undefined;
+  const adminPrivateNote = req.body?.adminPrivateNote !== undefined ? sanitizeChatText(req.body.adminPrivateNote, 1000) : undefined;
+
+  let updated;
+  if (pgStore) {
+    updated = await pgStore.updateSupportTicketAdmin({
+      ticketCode,
+      status: statusRaw,
+      priority: priorityRaw,
+      adminReply,
+      adminPrivateNote,
+      actor: req.adminActor,
+    });
+    if (!updated) return res.status(404).json({ error: "Support ticket not found." });
+  } else {
+    ensureSupportStore();
+    const rec = db.supportTickets.find((t) => t.ticketCode === ticketCode);
+    if (!rec) return res.status(404).json({ error: "Support ticket not found." });
+    const nowIso = new Date().toISOString();
+    if (statusRaw !== undefined) rec.status = statusRaw;
+    if (priorityRaw !== undefined) rec.priority = priorityRaw;
+    if (adminReply !== undefined) rec.adminReply = adminReply;
+    if (adminPrivateNote !== undefined) rec.adminPrivateNote = adminPrivateNote;
+    rec.handledBy = req.adminActor || "admin_pin_session";
+    rec.escalatedAt = rec.priority === "escalated" ? rec.escalatedAt || nowIso : null;
+    rec.resolvedAt = rec.status === "resolved" ? rec.resolvedAt || nowIso : null;
+    rec.updatedAt = nowIso;
+    const detailSummary = `status=${rec.status}, priority=${rec.priority}${rec.adminPrivateNote ? `, note=${rec.adminPrivateNote.slice(0, 120)}` : ""}`;
+    appendAdminAuditLog("support_ticket_update", req.adminActor, ticketCode, detailSummary);
+    saveDb(db);
+    updated = formatTicketForAdmin(rec);
+  }
+
+  if (priorityRaw === "escalated") {
+    securityMonitor.record({
+      severity: "HIGH",
+      category: "support_ticket_escalated",
+      title: `Support ticket escalated: ${ticketCode}`,
+      summary: `Admin escalated ${updated.requesterRole} support ticket (${updated.category}) for priority review.`,
+      affectedSystem: "support_tickets",
+      accountAffected: true,
+      actionTaken: "Ticket flagged as Escalated in Admin queue",
+      ipHash: hashIpForModeration(getClientIp(req)),
+      targetRef: ticketCode.slice(0, 32),
+    });
+  }
+
+  return res.json({ ok: true, ticket: updated });
+}));
+
 app.post("/api/admin/hosts", requireAdmin, asyncRoute(async (req, res) => {
   const rawCode = String(req.body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
   const displayName = String(req.body.displayName || "").trim().slice(0, 24);
@@ -2125,6 +2489,7 @@ app.post("/api/admin/hosts/:code/status", requireAdmin, asyncRoute(async (req, r
   }
 
   if (newStatus !== "approved") {
+    revokeHostSupportSessions(code);
     const liveSockId = hostSockets.get(code);
     if (liveSockId) {
       const liveUser = users.get(liveSockId);
@@ -2221,7 +2586,8 @@ app.post("/api/admin/hosts/:code/reset-pin", requireAdmin, asyncRoute(async (req
     targetRef: code.slice(0, 32),
   });
 
-  // Invalidate any idle live host socket so stale sessions must sign in with the new PIN
+  // Invalidate any idle live host socket and support sessions so stale sessions must sign in with the new PIN
+  revokeHostSupportSessions(code);
   const liveSockId = hostSockets.get(code);
   if (liveSockId) {
     const liveUser = users.get(liveSockId);
@@ -2781,11 +3147,13 @@ io.on("connection", (socket) => {
         earnings: Math.max(0, Number((Number(hostRecord.totalEarned || 0) - Number(hostRecord.totalPaid || 0)).toFixed(2))),
       };
 
+      const hostSupportToken = issueHostSupportToken(code, hostRecord.displayName);
       hostSockets.set(code, socket.id);
       users.set(socket.id, user);
       socket.emit("user:registered", {
         ...user,
         hostSessionToken: undefined,
+        hostSupportToken,
       });
       broadcastHosts();
       return;

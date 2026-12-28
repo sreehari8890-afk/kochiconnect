@@ -46,6 +46,7 @@ const defaultData = {
   callers: {},
   calls: [],
   reports: [],
+  supportTickets: [],
   payouts: [],
   adminAuditLogs: [],
   blocks: {},
