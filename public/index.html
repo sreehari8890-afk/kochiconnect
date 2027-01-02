@@ -12,7 +12,7 @@
   <meta property="og:title" content="KochiConnect ♥ — Where Hearts Meet." />
   <meta property="og:description" content="1-on-1 live audio & chat with verified hosts in Kochi. Start talking today!" />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/images/kochi-banner.png" />
+  <meta property="og:image" content="https://kochiconnect.onrender.com/images/kochi-banner.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -78,7 +78,7 @@
 
           <p class="pop-copy kochi-copy">
             Private 1-on-1 audio &amp; chat with verified hosts in Kerala.
-            Real voices, warm late-night conversations — starting at <strong>₹5/min</strong> via UPI.
+            Real voices, warm late-night conversations — transparent <strong>₹10/min</strong> via UPI.
           </p>
 
           <div class="hero-cta-row">
@@ -102,7 +102,7 @@
                data-popup-title="Kochi's Favorite Voice Club ♥"
                data-popup-sub="Real people, real laughter — 100% private 1-on-1 audio & chat under the Kochi twilight."
                data-popup-img="/images/buddy-balcony.jpg"
-               data-popup-rate="From ₹5/min">
+               data-popup-rate="₹10/min">
             <img src="/images/buddy-balcony.jpg" alt="Kochi twilight audio conversation" class="pop-hero-img" />
             <div class="hero-img-vignette"></div>
             <div class="pop-float-tag">
@@ -185,7 +185,7 @@
                    data-popup-title="Rohan, 26 • Kakkanad"
                    data-popup-sub="Malayalam & English • Movies, Infopark life & chill late-night banter."
                    data-popup-img="/images/host-2.jpg"
-                   data-popup-rate="₹12 / min">
+                   data-popup-rate="₹10 / min">
             <div class="host-card-media">
               <img src="/images/host-2.jpg" alt="Rohan" class="pop-host-img" />
               <div class="host-media-overlay"></div>
@@ -199,7 +199,7 @@
               </div>
               <p>Malayalam &bull; English &bull; Infopark &amp; Tech</p>
               <div class="pop-host-foot">
-                <span class="pop-price">₹12 / min</span>
+                <span class="pop-price">₹10 / min</span>
                 <span class="pop-online-pill">Connect ↗</span>
               </div>
             </div>
@@ -310,13 +310,14 @@
             <span class="brand-heart">&hearts;</span>
             <span class="pop-logo-text">KochiConnect</span>
           </div>
-          <p class="footer-sub">18+ Safe SFW Social Audio &bull; Kochi, Kerala, India</p>
+          <p class="footer-sub">18+ Safe SFW Social Audio &bull; Operated by Assist’R &bull; Kochi, Kerala, India</p>
         </div>
         <div class="pop-footer-links">
-          <button type="button" class="legal-link" data-legal="terms">Terms of Service</button>
-          <button type="button" class="legal-link" data-legal="privacy">Privacy Policy</button>
-          <button type="button" class="legal-link" data-legal="refund">Refund Policy</button>
-          <button type="button" class="legal-link" data-legal="safety">18+ Safety &amp; Grievance</button>
+          <a href="/terms" target="_blank" rel="noopener" class="legal-link">Terms of Service</a>
+          <a href="/privacy" target="_blank" rel="noopener" class="legal-link">Privacy Policy</a>
+          <a href="/refund" target="_blank" rel="noopener" class="legal-link">Refund Policy</a>
+          <a href="/contact" target="_blank" rel="noopener" class="legal-link">18+ Safety &amp; Contact</a>
+          <button type="button" class="legal-link" data-legal="safety">Quick Guidelines</button>
         </div>
       </div>
     </footer>
@@ -417,7 +418,7 @@
         <div class="wallet-strip">
           <div>
             <span class="muted small">Available Balance</span>
-            <div class="balance-big" id="callerBalance">₹100.00</div>
+            <div class="balance-big" id="callerBalance">₹0.00</div>
           </div>
           <button id="quickTopupJump" class="glass-pill-btn">+ Add Coins</button>
         </div>
@@ -457,8 +458,8 @@
       <div id="tabWallet" class="tab-pane hidden">
         <div class="glass-card center-text">
           <span class="muted">Current Wallet Balance</span>
-          <div class="balance-xl" id="callerBalanceBig">₹100.00</div>
-          <p id="walletModeNote" class="muted small">Demo Razorpay UPI Top-up (Simulated until live keys are added)</p>
+          <div class="balance-xl" id="callerBalanceBig">₹0.00</div>
+          <p id="walletModeNote" class="muted small">Online UPI Top-up via Razorpay is currently unavailable.</p>
           <div class="pack-grid">
             <button class="pack-btn topup-btn" data-amount="99">
               <strong>+ ₹99</strong>

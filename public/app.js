@@ -270,19 +270,19 @@ document.getElementById("photoPopupCallBtn")?.addEventListener("click", () => {
 const legalContent = {
   terms: {
     title: "Terms of Service (18+)",
-    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use Connect Kochi.</p><p><strong>2. Strictly SFW Community:</strong> Connect Kochi is a friendly voice and chat platform. Harassment, hate speech, nudity, or explicit solicitation is strictly prohibited and results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing:</strong> Callers pay per minute from their prepaid wallet. Hosts earn a revenue share for active call minutes.</p>",
+    body: "<p><strong>1. Eligibility:</strong> You must be at least 18 years old to use Kochi Connect (operated by Assist’R).</p><p><strong>2. Strictly SFW Community:</strong> Kochi Connect is a friendly 1-on-1 voice and chat platform. Escort services, sexual services, and explicit or adult content are strictly prohibited. Harassment, hate speech, nudity, or sexual solicitation results in an immediate ban.</p><p><strong>3. Pay-Per-Minute Billing &amp; Wallet Credits:</strong> Wallet credits are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services. Callers pay ₹10/minute from their prepaid wallet; hosts earn 40% (₹4/minute) for eligible billable call duration.</p>",
   },
   privacy: {
     title: "Privacy Policy",
-    body: "<p><strong>1. Data We Collect:</strong> Display name, gender preference, language, and call/transaction logs needed to run the service.</p><p><strong>2. Audio Privacy:</strong> Calls are private 1-on-1 sessions. We do not sell your personal contact details to third parties.</p><p><strong>3. Blocking:</strong> Blocked users cannot match with or call you again.</p>",
+    body: "<p><strong>1. Data Fiduciary (Assist’R):</strong> Assist’R, operating Kochi Connect, collects only the data needed to run the service safely under India's DPDP Act, 2023.</p><p><strong>2. Audio Privacy:</strong> Calls are private 1-on-1 sessions. We do not sell your personal contact details to third parties.</p><p><strong>3. Blocking:</strong> Blocked users cannot match with or call you again.</p>",
   },
   refund: {
     title: "Refund & Cancellation Policy",
-    body: "<p><strong>1. Wallet Top-ups:</strong> Unused wallet coin packs are non-transferable. If a payment is debited by your bank/UPI without crediting coins, it is automatically refunded within 5–7 business days.</p><p><strong>2. Call Drops:</strong> Billing stops the moment a call disconnects.</p>",
+    body: "<p><strong>1. Prepaid Wallet Credits:</strong> Wallet packs on Kochi Connect (operated by Assist’R) are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services. If a payment is debited by your bank/UPI without crediting coins, it is automatically reversed within 5–7 business days.</p><p><strong>2. Call Drops:</strong> Billing stops the moment a call disconnects; failed audio connections incur ₹0.00.</p>",
   },
   safety: {
-    title: "18+ Safety & Grievance Officer",
-    body: "<p><strong>Zero Tolerance for Abuse:</strong> Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block a user.</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>safety@connectkochi.in</em> for urgent takedowns or account appeals (responded within 24 hours).</p>",
+    title: "18+ Safety & Quick Guidelines",
+    body: "<p><strong>Platform &amp; Eligibility:</strong> Kochi Connect (operated by <strong>Assist’R</strong>) is strictly for adults aged <strong>18+</strong>.</p><p><strong>Zero Tolerance for Prohibited Services:</strong> Escort services, sexual services, and explicit or adult content are strictly prohibited. Use the in-call <em>Report / Block</em> button anytime to immediately disconnect and block an abusive user.</p><p><strong>Wallet Credits:</strong> Prepaid wallet packs are closed-loop service credits that are non-transferable, non-withdrawable, and usable only for eligible Kochi Connect services (₹10/min standard call rate; ₹0.00 for failed audio).</p><p><strong>Grievance Support (Kochi):</strong> Contact <em>grievance@kochiconnect.in</em> for urgent takedowns, refund disputes, or account appeals.</p>",
   },
 };
 
