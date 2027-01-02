@@ -6,6 +6,7 @@ const { Server } = require("socket.io");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 const { initDb, loadDb, saveDb, getDbMode, createPostgresStore } = require("./db");
 const { sha256Hex } = require("./db_postgres");
+const { LEGAL_PAGES } = require("./legal_pages");
 
 const pgStore = getDbMode() === "postgres" ? createPostgresStore() : null;
 let runtimeAnonSecret = "";
@@ -48,6 +49,219 @@ app.use((req, res, next) => {
 app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "64kb" }), asyncRoute(handleRazorpayWebhook));
 
 app.use(express.json({ limit: "64kb" }));
+app.get("/terms", (_req, res) => res.type("html").send(LEGAL_PAGES.terms));
+app.get("/privacy", (_req, res) => res.type("html").send(LEGAL_PAGES.privacy));
+app.get("/refund", (_req, res) => res.type("html").send(LEGAL_PAGES.refund));
+app.get("/contact", (_req, res) => res.type("html").send(LEGAL_PAGES.contact));
+
+// ============================================================
+// PUBLIC CONTACT & GRIEVANCE FORM (ZERO-COST, SERVER-SIDE ONLY)
+// ============================================================
+const PUBLIC_CONTACT_CATEGORIES = {
+  payments: "Payments",
+  refunds: "Refunds",
+  safety: "Safety",
+  technical: "Technical Issues",
+  general: "General Enquiries",
+};
+const publicContactRateLimiter = new Map();
+
+function sanitizeContactField(raw, maxLen) {
+  return String(raw || "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/[<>]/g, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function isValidReplyContact(val) {
+  const s = String(val || "").trim();
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) && s.length <= 120;
+  const digits = s.replace(/\D/g, "");
+  const isIndianPhone = /^(91)?[6-9]\d{9}$/.test(digits);
+  return isEmail || isIndianPhone;
+}
+
+function checkPublicContactRateLimit(ipKey) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const maxHits = 3;
+  const rec = publicContactRateLimiter.get(ipKey);
+  if (!rec || now > rec.resetAt) {
+    publicContactRateLimiter.set(ipKey, { count: 1, resetAt: now + windowMs });
+    return { allowed: true };
+  }
+  if (rec.count >= maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((rec.resetAt - now) / 1000)) };
+  }
+  rec.count += 1;
+  return { allowed: true };
+}
+
+async function deliverPublicContactEnquiry(payload) {
+  const webhookUrl = String(process.env.SUPPORT_CONTACT_WEBHOOK_URL || "").trim();
+  const webhookSecret = String(process.env.SUPPORT_CONTACT_WEBHOOK_SECRET || "").trim();
+  const emailApiUrl = String(process.env.SUPPORT_EMAIL_API_URL || "").trim();
+  const emailApiKey = String(process.env.SUPPORT_EMAIL_API_KEY || "").trim();
+  const notifyTo = String(process.env.SUPPORT_NOTIFY_TO || "").trim();
+  const notifyFrom = String(process.env.SUPPORT_NOTIFY_FROM || "").trim();
+
+  const summaryText = [
+    `[Kochi Connect Support] ${payload.referenceId}`,
+    `Category: ${payload.categoryLabel}`,
+    `From: ${payload.senderName}`,
+    `Reply Contact: ${payload.replyContact}`,
+    payload.orderOrCallRef ? `Order/Call Ref: ${payload.orderOrCallRef}` : null,
+    `Message: ${payload.message}`,
+    `Submitted At: ${payload.submittedAt}`,
+  ].filter(Boolean).join("\n");
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    if (webhookUrl) {
+      const webhookBody = {
+        content: summaryText,
+        text: summaryText,
+        enquiry: payload,
+      };
+      if (webhookSecret) {
+        webhookBody.secret = webhookSecret;
+      }
+      const resp = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(webhookBody),
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return { configured: true, accepted: false, reason: `upstream_http_${resp.status}` };
+      }
+      const contentType = String(resp.headers.get("content-type") || "").toLowerCase();
+      const respText = await resp.text().catch(() => "");
+      if (contentType.includes("text/html") || /^\s*<(?:!doctype|html)\b/i.test(respText)) {
+        return { configured: true, accepted: false, reason: "upstream_html_response" };
+      }
+      let parsed = null;
+      if (respText.trim()) {
+        try {
+          parsed = JSON.parse(respText);
+        } catch {
+          parsed = null;
+        }
+      }
+      if (parsed && (parsed.ok === false || parsed.status === "rejected" || parsed.status === "failed")) {
+        return { configured: true, accepted: false, reason: parsed.error || "upstream_rejected" };
+      }
+      if (webhookSecret && !(parsed && parsed.ok === true && parsed.status === "notification_accepted")) {
+        return { configured: true, accepted: false, reason: "upstream_unconfirmed" };
+      }
+      return { configured: true, accepted: true, status: "notification_accepted", channel: "webhook" };
+    }
+
+    if (emailApiUrl && emailApiKey && notifyTo && notifyFrom) {
+      const resp = await fetch(emailApiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${emailApiKey}`,
+          "api-key": emailApiKey,
+        },
+        body: JSON.stringify({
+          from: notifyFrom,
+          to: [notifyTo],
+          subject: `[Kochi Connect ${payload.categoryLabel}] ${payload.referenceId}`,
+          text: summaryText,
+        }),
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        return { configured: true, accepted: false, reason: `upstream_http_${resp.status}` };
+      }
+      return { configured: true, accepted: true, status: "notification_accepted", channel: "email_api" };
+    }
+
+    return { configured: false, accepted: false, reason: "not_configured" };
+  } catch (err) {
+    return { configured: true, accepted: false, reason: err?.name === "AbortError" ? "timeout" : "network_error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.post("/api/public/contact", asyncRoute(async (req, res) => {
+  // Honeypot anti-spam trap (hidden field must stay blank)
+  if (String(req.body?.website || "").trim() !== "") {
+    return res.status(400).json({ ok: false, status: "rejected", error: "Invalid submission." });
+  }
+
+  const clientIp = String(req.ip || req.socket?.remoteAddress || "unknown");
+  const ipHash = sha256Hex(clientIp);
+  const rl = checkPublicContactRateLimit(ipHash);
+  if (!rl.allowed) {
+    return res.status(429).json({
+      ok: false,
+      status: "rate_limited",
+      error: "Too many enquiries submitted recently. Please wait 15 minutes before trying again.",
+    });
+  }
+
+  const category = String(req.body?.category || "").trim().toLowerCase();
+  const categoryLabel = PUBLIC_CONTACT_CATEGORIES[category];
+  if (!categoryLabel) {
+    return res.status(400).json({ ok: false, status: "rejected", error: "Please select a valid enquiry category." });
+  }
+
+  const senderName = sanitizeContactField(req.body?.senderName, 60);
+  const replyContact = sanitizeContactField(req.body?.replyContact, 120);
+  const orderOrCallRef = sanitizeContactField(req.body?.orderOrCallRef, 80);
+  const message = sanitizeContactField(req.body?.message, 1000);
+
+  if (senderName.length < 2) {
+    return res.status(400).json({ ok: false, status: "rejected", error: "Please enter your name or display name (at least 2 characters)." });
+  }
+  if (!isValidReplyContact(replyContact)) {
+    return res.status(400).json({ ok: false, status: "rejected", error: "Please enter a valid email address or 10-digit Indian mobile number so our support team can reply." });
+  }
+  if (message.length < 10) {
+    return res.status(400).json({ ok: false, status: "rejected", error: "Please describe your enquiry in at least 10 characters." });
+  }
+
+  const referenceId = `KC-MSG-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+  const relayResult = await deliverPublicContactEnquiry({
+    referenceId,
+    category,
+    categoryLabel,
+    senderName,
+    replyContact,
+    orderOrCallRef,
+    message,
+    submittedAt: new Date().toISOString(),
+  });
+
+  if (!relayResult.accepted) {
+    console.error("[PublicContact] notification_failed", {
+      referenceId,
+      category,
+      configured: relayResult.configured,
+      reason: relayResult.reason || "unknown",
+    });
+    return res.status(503).json({
+      ok: false,
+      status: "unavailable",
+      error: "Our Contact & Grievance submission service is temporarily unavailable, so your request could not be accepted. Please try again later.",
+    });
+  }
+
+  return res.status(200).json({
+    ok: true,
+    status: "notification_accepted",
+    referenceId,
+    message: `Your request has been accepted for processing by Kochi Connect Support (Reference: ${referenceId}). Please save this reference ID.`,
+  });
+}));
+
 app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = process.env.PORT || 3000;
